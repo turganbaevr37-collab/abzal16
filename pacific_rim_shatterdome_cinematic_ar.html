@@ -1,0 +1,2899 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PACIFIC RIM // SHATTERDOME CINEMATIC AR</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Orbitron:wght@600;700;800;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+    <!-- Primary Three.js (0.160.0) from unpkg with cdnjs fallback handled in JS -->
+    <script id="three-script" src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+    <style>
+        :root {
+            --hud-cyan: #00f3ff;
+            --hud-orange: #ff6a00;
+            --hud-red: #ef4444;
+            --hud-panel: rgba(9, 15, 24, 0.78);
+            --hud-border: rgba(0, 243, 255, 0.32);
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #070b11;
+            color: #e2e8f0;
+            font-family: 'Rajdhani', 'Inter', sans-serif;
+        }
+
+        body.ar-active {
+            background-color: transparent !important;
+        }
+
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        /* Live Camera Video Layer for AR Mode */
+        #ar-video {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: 1;
+            display: none;
+            transform: scaleX(1);
+        }
+
+        #ar-video.active {
+            display: block;
+        }
+
+        /* 3D WebGL Canvas Container */
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            touch-action: none;
+        }
+
+        /* Subtle HUD Glassmorphism */
+        .hud-panel {
+            background: var(--hud-panel);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--hud-border);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), inset 0 0 16px rgba(0, 243, 255, 0.06);
+        }
+
+        .hud-panel-orange {
+            background: rgba(18, 11, 8, 0.82);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 106, 0, 0.45);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 0 16px rgba(255, 106, 0, 0.08);
+        }
+
+        .hud-btn {
+            background: rgba(15, 25, 38, 0.82);
+            border: 1px solid rgba(0, 243, 255, 0.25);
+            transition: all 0.16s ease;
+            cursor: pointer;
+        }
+
+        .hud-btn:hover {
+            border-color: rgba(0, 243, 255, 0.75);
+            background: rgba(0, 243, 255, 0.14);
+            transform: translateY(-1px);
+        }
+
+        .hud-btn.active {
+            background: linear-gradient(135deg, rgba(0, 243, 255, 0.28), rgba(14, 116, 144, 0.35));
+            border-color: #00f3ff;
+            box-shadow: 0 0 14px rgba(0, 243, 255, 0.35);
+            color: #ffffff;
+        }
+
+        .hud-btn-danger.active {
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.35), rgba(153, 27, 27, 0.42));
+            border-color: #f87171;
+            box-shadow: 0 0 14px rgba(239, 68, 68, 0.35);
+            color: #ffffff;
+        }
+
+        /* Custom thin scrollbars inside drawers */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(10, 16, 26, 0.5);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0, 243, 255, 0.35);
+            border-radius: 9999px;
+        }
+
+        /* Toast notification */
+        #hud-toast {
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+    </style>
+</head>
+<body>
+    <!-- AR Camera Background Video -->
+    <video id="ar-video" playsinline autoplay muted></video>
+
+    <!-- 3D Scene Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Top Navigation & Mode Bar -->
+    <header class="fixed top-2 left-2 right-2 sm:top-3 sm:left-4 sm:right-4 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div class="pointer-events-auto hud-panel rounded-xl px-3 py-2 flex items-center gap-3">
+            <div class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_10px_#00f3ff]"></div>
+            <div>
+                <h1 class="font-orbitron text-xs sm:text-base font-extrabold tracking-wider text-cyan-300 leading-none">
+                    PACIFIC RIM // SHATTERDOME CINEMATIC AR
+                </h1>
+                <p id="mode-subtitle" class="text-[11px] text-cyan-100/75 font-semibold tracking-wide mt-0.5">
+                    КИНО ГРАФИКАСЫ • ЖАҒАЖАЙ & ҚАЛА • ЕГЕР КОНСТРУКТОРЫ
+                </p>
+            </div>
+        </div>
+
+        <!-- Mode Switcher -->
+        <nav class="pointer-events-auto hud-panel rounded-xl p-1 flex items-center gap-1">
+            <button id="mode-btn-jaeger" onclick="setAppMode('jaeger')" class="hud-btn active px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold tracking-wide">
+                🤖 Егер Конструкторы
+            </button>
+            <button id="mode-btn-kaiju" onclick="setAppMode('kaiju')" class="hud-btn px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold tracking-wide">
+                👾 Кайдзю Архиві (10)
+            </button>
+            <button id="mode-btn-showdown" onclick="setAppMode('showdown')" class="hud-btn px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold tracking-wide">
+                ⚔️ 1v1 Шайқас
+            </button>
+        </nav>
+
+        <!-- Utility Controls: Beach/City/People Toggle, Sound, AR Mode -->
+        <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+            <button id="city-toggle-btn" onclick="toggleCityEnvironment()" class="hud-btn active hud-panel rounded-xl px-2.5 py-2 text-xs font-bold" title="Жағажай, қала және адамдар ортасы">
+                🏖️🏙️ Орта
+            </button>
+            <button id="people-toggle-btn" onclick="togglePeopleVisibility()" class="hud-btn active hud-panel rounded-xl px-2.5 py-2 text-xs font-bold" title="Жағалаудағы адамдарды көрсету/жасыру">
+                👥 Адамдар
+            </button>
+            <button id="sound-toggle-btn" onclick="toggleSoundMute()" class="hud-btn active hud-panel rounded-xl px-2.5 py-2 text-xs font-bold" title="Дыбыс">
+                🔊 Дыбыс
+            </button>
+            <button id="ar-toggle-btn" onclick="toggleARMode()" class="hud-btn hud-panel rounded-xl px-3 py-2 text-xs sm:text-sm font-orbitron font-bold text-cyan-300 border-cyan-400/60">
+                📷 AR РЕЖИМІ
+            </button>
+        </div>
+    </header>
+
+    <!-- Toast Alert Banner -->
+    <div id="hud-toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-40 pointer-events-none opacity-0 -translate-y-2 hud-panel rounded-xl px-4 py-2 text-xs sm:text-sm font-orbitron font-bold text-cyan-200 tracking-wider">
+        ЖҮЙЕ ДАЙЫН
+    </div>
+
+    <!-- AR Overlay Controls (Visible when AR Mode is Active) -->
+    <div id="ar-controls" class="hidden fixed right-2 sm:right-4 top-20 z-30 hud-panel rounded-xl p-3 w-52 sm:w-56 space-y-2.5">
+        <div class="flex items-center justify-between border-b border-cyan-500/30 pb-1.5">
+            <span class="font-orbitron text-xs font-bold text-cyan-300">AR БАСҚАРУ</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 font-bold">LIVE</span>
+        </div>
+        <div>
+            <div class="flex justify-between text-xs mb-1">
+                <span class="text-cyan-100/80">Масштаб (Өлшем)</span>
+                <span id="ar-scale-label" class="font-orbitron text-cyan-300 font-bold">1.00x</span>
+            </div>
+            <input id="ar-scale-slider" type="range" min="0.4" max="2.2" step="0.05" value="1.0" oninput="setARModelScale(this.value)" class="w-full accent-cyan-400 cursor-pointer">
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="rotateARModel(-0.45)" class="hud-btn py-1.5 rounded-lg text-xs font-bold">↺ Солға</button>
+            <button onclick="rotateARModel(0.45)" class="hud-btn py-1.5 rounded-lg text-xs font-bold">↻ Оңға</button>
+        </div>
+        <button onclick="resetViewAndTransform()" class="hud-btn w-full py-1.5 rounded-lg text-xs font-bold text-cyan-200">
+            🎯 Қалпына келтіру
+        </button>
+        <p id="ar-status-note" class="text-[11px] text-cyan-100/70 leading-snug">
+            Камера ашық. Саусақпен немесе тінтуірмен 3D модельді айналдырыңыз.
+        </p>
+    </div>
+
+    <!-- LEFT DRAWER: JAEGER BUILDER & 6 PILOTS -->
+    <aside id="jaeger-drawer" class="fixed left-2 sm:left-4 top-16 sm:top-20 z-20 w-[calc(100%-1rem)] sm:w-80 md:w-84 max-h-[41vh] sm:max-h-[calc(100vh-11.5rem)] overflow-y-auto hud-panel rounded-xl p-3 sm:p-4 space-y-3.5">
+        <div class="flex items-center justify-between border-b border-cyan-500/30 pb-2">
+            <div>
+                <h2 class="font-orbitron text-sm font-bold text-cyan-300 tracking-wide">ЕГЕР ҚҰРАСТЫРУШЫ</h2>
+                <p class="text-xs text-cyan-100/70">8 Корпус • Қол/Аяқ қаруы • 6 Пилот</p>
+            </div>
+            <span id="jaeger-mark-badge" class="px-2 py-0.5 rounded-md bg-cyan-500/20 border border-cyan-400/50 text-xs font-orbitron font-bold text-cyan-200">
+                MARK-3
+            </span>
+        </div>
+
+        <!-- 1. 8 Jaeger Chassis -->
+        <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-cyan-200/85 mb-1.5">1. Егер Корпусы (8 Модель)</div>
+            <div id="jaeger-chassis-grid" class="grid grid-cols-2 gap-1.5"></div>
+        </div>
+
+        <!-- 2. Left Arm & Right Arm Modular Weapons -->
+        <div class="grid grid-cols-1 gap-2.5">
+            <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-cyan-200/85 mb-1">2. Сол Қол Қаруы / Модулі</div>
+                <div id="left-arm-grid" class="grid grid-cols-2 gap-1.5"></div>
+            </div>
+            <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-cyan-200/85 mb-1">3. Оң Қол Қаруы / Модулі</div>
+                <div id="right-arm-grid" class="grid grid-cols-2 gap-1.5"></div>
+            </div>
+        </div>
+
+        <!-- 4. Leg Chassis -->
+        <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-cyan-200/85 mb-1.5">4. Аяқ Шассиі</div>
+            <div id="legs-grid" class="grid grid-cols-2 gap-1.5"></div>
+        </div>
+
+        <!-- 5. 6 Pilots Drift Selection (Slot 1 & Slot 2) -->
+        <div class="border-t border-cyan-500/30 pt-3">
+            <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs font-bold uppercase tracking-wider text-cyan-200">5. Дрифт Пилоттары (6 Таңдау)</span>
+                <span id="drift-sync-badge" class="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-[11px] font-orbitron font-bold text-emerald-300">
+                    SYNC 94%
+                </span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 mb-2">
+                <div>
+                    <label for="pilot-slot-1" class="block text-[11px] text-cyan-300 font-bold mb-0.5">1-Пилот (Сол ми)</label>
+                    <select id="pilot-slot-1" onchange="onPilotSelectionChange()" class="w-full bg-slate-900/90 border border-cyan-500/40 rounded-lg px-2 py-1.5 text-xs text-white font-semibold focus:outline-none focus:border-cyan-300"></select>
+                </div>
+                <div>
+                    <label for="pilot-slot-2" class="block text-[11px] text-orange-300 font-bold mb-0.5">2-Пилот (Оң ми)</label>
+                    <select id="pilot-slot-2" onchange="onPilotSelectionChange()" class="w-full bg-slate-900/90 border border-orange-500/40 rounded-lg px-2 py-1.5 text-xs text-white font-semibold focus:outline-none focus:border-orange-300"></select>
+                </div>
+            </div>
+
+            <div id="drift-readout" class="bg-black/40 border border-cyan-500/25 rounded-lg p-2 text-xs space-y-1">
+                <div id="drift-pair-names" class="font-bold text-white">Рейли Бекет × Мако Мори</div>
+                <div id="drift-compatibility-text" class="text-[11px] text-emerald-300">Үйлесімділік: Жоғары • Нейрондық байланыс тұрақты</div>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="grid grid-cols-2 gap-2 pt-1">
+            <button onclick="triggerJaegerAttack()" class="hud-btn py-2 px-2 rounded-lg text-xs font-orbitron font-bold text-cyan-200 border-cyan-400/60">
+                ⚡ СОҚҚЫ БЕРУ
+            </button>
+            <button onclick="randomizeJaegerConfig()" class="hud-btn py-2 px-2 rounded-lg text-xs font-orbitron font-bold text-amber-200 border-amber-400/50">
+                🎲 КЕЗДЕЙСОҚ
+            </button>
+        </div>
+    </aside>
+
+    <!-- RIGHT DRAWER: 10 KAIJU ARCHIVE -->
+    <aside id="kaiju-drawer" class="hidden fixed right-2 sm:right-4 top-16 sm:top-20 z-20 w-[calc(100%-1rem)] sm:w-80 md:w-84 max-h-[41vh] sm:max-h-[calc(100vh-11.5rem)] overflow-y-auto hud-panel-orange rounded-xl p-3 sm:p-4 space-y-3">
+        <div class="flex items-center justify-between border-b border-orange-500/35 pb-2">
+            <div>
+                <h2 class="font-orbitron text-sm font-bold text-orange-400 tracking-wide">КАЙДЗЮ АРХИВІ</h2>
+                <p class="text-xs text-orange-100/75">Тынық мұхит түбінен шыққан 10 алып</p>
+            </div>
+            <span id="kaiju-cat-badge" class="px-2 py-0.5 rounded-md bg-orange-500/20 border border-orange-400/50 text-xs font-orbitron font-bold text-orange-300">
+                CAT-4
+            </span>
+        </div>
+
+        <!-- 10 Kaiju Selector List -->
+        <div id="kaiju-list" class="grid grid-cols-2 gap-1.5"></div>
+
+        <!-- Selected Kaiju Dossier -->
+        <div id="kaiju-dossier" class="bg-black/45 border border-orange-500/30 rounded-xl p-3 space-y-1.5">
+            <div class="flex items-center justify-between">
+                <span id="kaiju-name-title" class="font-orbitron text-sm font-bold text-white">Knifehead</span>
+                <span id="kaiju-code-tag" class="text-[11px] font-bold px-2 py-0.5 rounded bg-red-500/25 text-red-300 border border-red-400/40">
+                    ҚАУІПТІЛІК: ӨТЕ ЖОҒАРЫ
+                </span>
+            </div>
+            <p id="kaiju-desc" class="text-xs text-orange-100/85 leading-relaxed"></p>
+            <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+                <div class="bg-white/5 rounded p-1.5">
+                    <span class="text-orange-300/80 block">Биіктігі:</span>
+                    <span id="kaiju-height" class="font-bold text-white">96 м</span>
+                </div>
+                <div class="bg-white/5 rounded p-1.5">
+                    <span class="text-orange-300/80 block">Ерекшелігі:</span>
+                    <span id="kaiju-feature" class="font-bold text-white">Ара-тұмсық</span>
+                </div>
+            </div>
+        </div>
+
+        <button onclick="triggerKaijuRoar()" class="hud-btn hud-btn-danger w-full py-2 rounded-lg text-xs font-orbitron font-bold text-red-200 border-red-400/60">
+            🦖 КАЙДЗЮ АҚЫРУЫ & ШАБУЫЛЫ
+        </button>
+    </aside>
+
+    <!-- Bottom Telemetry & Camera Helper Bar -->
+    <footer class="fixed bottom-2 left-2 right-2 sm:bottom-3 sm:left-4 sm:right-4 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div class="pointer-events-auto hud-panel rounded-xl px-2.5 py-1.5 text-xs flex flex-wrap items-center gap-1.5">
+            <button onclick="setCameraPreset('hero')" class="hud-btn px-2 py-1 rounded-md text-[11px] font-bold">🎯 Ірі План</button>
+            <button onclick="setCameraPreset('beach')" class="hud-btn px-2 py-1 rounded-md text-[11px] font-bold">🏖️ Жағажай & Адамдар</button>
+            <button onclick="setCameraPreset('city')" class="hud-btn px-2 py-1 rounded-md text-[11px] font-bold">🏙️ Қала Шайқасы</button>
+            <span class="hidden md:inline text-cyan-500/50">|</span>
+            <span class="hidden md:inline text-cyan-100/80 text-[11px]">Сүйреу: Орбита • Оң/Shift: Жылжыту • Дөңгелек: Масштаб</span>
+        </div>
+
+        <div class="pointer-events-auto flex items-center gap-2">
+            <div id="live-status-pill" class="hud-panel rounded-xl px-3 py-1.5 text-xs font-orbitron font-bold text-cyan-200">
+                GIPSY DANGER • ПЛАЗМА / ШЫНЖЫР ҚЫЛЫШ
+            </div>
+            <button onclick="resetViewAndTransform()" class="hud-btn hud-panel rounded-xl px-3 py-1.5 text-xs font-bold text-cyan-300">
+                🔄 Камераны түзеу
+            </button>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * =====================================================================
+         * PACIFIC RIM // SHATTERDOME CINEMATIC AR
+         * Self-contained 3D Builder, 6-Pilot Drift, 10 Kaiju, Beach + Ruined City
+         * + Animated People, PMREM Reflections, Procedural Web Audio Synth,
+         * and Live Camera AR Overlay.
+         * =====================================================================
+         */
+
+        // --- DATA DEFINITIONS ---
+
+        const JAEGER_CHASSIS = [
+            { id: 'gipsy',   name: 'Gipsy Danger',   mark: 'MARK-3', color: 0x1d4ed8, armor2: 0x1e293b, visor: 0x00f3ff, core: 0xff6a00, wScale: 1.00, hScale: 1.00, desc: 'Ядролық құйын турбинасы бар классикалық Mark-3 Егері.' },
+            { id: 'striker', name: 'Striker Eureka', mark: 'MARK-5', color: 0x64748b, armor2: 0x1e293b, visor: 0xff8c00, core: 0x00f3ff, wScale: 0.96, hScale: 0.99, desc: 'Ең жылдам Mark-5 шабуылдаушы Егер, кеудесінде зымыран кешені бар.' },
+            { id: 'cherno',  name: 'Cherno Alpha',   mark: 'MARK-1', color: 0x9a3412, armor2: 0x27272a, visor: 0xfacc15, core: 0xff9900, wScale: 1.20, hScale: 1.06, desc: 'Ресейлік ауыр броньды Mark-1 титаны, алып реактор басы бар.' },
+            { id: 'crimson', name: 'Crimson Typhoon',mark: 'MARK-4', color: 0xb91c1c, armor2: 0x1f2937, visor: 0x38bdf8, core: 0x22d3ee, wScale: 0.97, hScale: 1.02, desc: 'Қытайлық Mark-4 епті Егер, найзағайдай жылдам қимылдайды.' },
+            { id: 'romeo',   name: 'Romeo Blue',     mark: 'MARK-1', color: 0x1e40af, armor2: 0x334155, visor: 0x60a5fa, core: 0x00f3ff, wScale: 1.14, hScale: 1.05, desc: 'Америкалық Mark-1 қорғаныс Егері, массивті иық қалқандарымен.' },
+            { id: 'horizon', name: 'Horizon Brave',  mark: 'MARK-1', color: 0x0f766e, armor2: 0x1e293b, visor: 0x2dd4bf, core: 0x38bdf8, wScale: 1.05, hScale: 1.00, desc: 'Австралиялық Mark-1 прототипі, энергиялық тізбекті модулімен.' },
+            { id: 'tacit',   name: 'Tacit Ronin',    mark: 'MARK-3', color: 0xd97706, armor2: 0x18181b, visor: 0xfef08a, core: 0xff5500, wScale: 0.92, hScale: 0.98, desc: 'Жапондық Mark-3 жеңіл әрі өткір соққы беретін Егер.' },
+            { id: 'saber',   name: 'Saber Athena',   mark: 'MARK-7', color: 0xe2e8f0, armor2: 0x0f172a, visor: 0x00f3ff, core: 0x38bdf8, wScale: 0.94, hScale: 1.03, desc: 'Жетілдірілген Mark-7 гибриді, өте жоғары икемділік пен дәлдікке ие.' }
+        ];
+
+        const LEFT_ARM_WEAPONS = [
+            { id: 'plasma',   label: 'Плазма Зеңбірегі', short: 'Плазма' },
+            { id: 'sword',    label: 'Шынжыр Қылыш',    short: 'Қылыш' },
+            { id: 'gauntlet', label: 'Гидро-Жұдырық',    short: 'Гидро' },
+            { id: 'gatling',  label: 'Қос Блэйд',       short: 'Қос Блэйд' },
+            { id: 'cannon',   label: 'Ауыр Зеңбірек',   short: 'Ауыр Зеңбірек' }
+        ];
+
+        const RIGHT_ARM_WEAPONS = [
+            { id: 'sword',    label: 'Шынжыр Қылыш',    short: 'Қылыш' },
+            { id: 'plasma',   label: 'Плазма Зеңбірегі', short: 'Плазма' },
+            { id: 'knuckle',  label: 'Гидро-Жұдырық',    short: 'Гидро' },
+            { id: 'lance',    label: 'Қос Блэйд',       short: 'Қос Блэйд' },
+            { id: 'cannon',   label: 'Ауыр Зеңбірек',   short: 'Ауыр Зеңбірек' }
+        ];
+
+        const LEG_CHASSIS = [
+            { id: 'strider', name: 'Ауыр Адымдағыш',  short: 'Ауыр аяқ' },
+            { id: 'bipedal', name: 'Епті Қос Аяқ',    short: 'Епті аяқ' },
+            { id: 'crusher', name: 'Броньды Таптағыш', short: 'Таптағыш' },
+            { id: 'jumpjet', name: 'Реактивті Аяқ',   short: 'Реактив' }
+        ];
+
+        const PILOTS = [
+            { id: 'raleigh',  name: 'Рейли Бекет',       role: 'Бас пилот • Mark-3',  color: 0x38bdf8, syncBase: 94 },
+            { id: 'mako',     name: 'Мако Мори',         role: 'Екінші пилот • Токио',color: 0xf472b6, syncBase: 96 },
+            { id: 'stacker',  name: 'Стакер Пентекост',  role: 'Маршал • Командир',   color: 0xfbbf24, syncBase: 91 },
+            { id: 'chuck',    name: 'Чак Хансен',        role: 'Mark-5 Пилоты',       color: 0xf97316, syncBase: 93 },
+            { id: 'sasha',    name: 'Саша Кайдановская', role: 'Cherno Alpha Пилоты', color: 0xef4444, syncBase: 95 },
+            { id: 'hermann',  name: 'Герман Готтлиб',    role: 'Кайдзю Талдаушысы',   color: 0xa855f7, syncBase: 86 }
+        ];
+
+        const KAIJU_LIST = [
+            {
+                id: 0, name: 'Knifehead', cat: 'CAT-3', height: '96 м', feature: 'Алып ара-тұмсық',
+                bodyColor: 0x2b3640, bellyColor: 0x524138, glowColor: 0xff3b00, hornColor: 0xdbeafe,
+                scale: 1.0, posture: 'hunched',
+                desc: 'Сан-Францискоға шабуыл жасаған ең қатыгез Кайдзю. Басындағы ұзын қанжар-тұмсығы броньды теседі.'
+            },
+            {
+                id: 1, name: 'Leatherback', cat: 'CAT-4', height: '81 м', feature: 'Электр-импульс арқасы',
+                bodyColor: 0x332b27, bellyColor: 0x6b4423, glowColor: 0x00e5ff, hornColor: 0x94a3b8,
+                scale: 1.05, posture: 'gorilla',
+                desc: 'Гонконгты күйреткен алып маймыл тәрізді монстр. Арқасындағы қапшықтан қуатты ЭМИ соққысын береді.'
+            },
+            {
+                id: 2, name: 'Otachi', cat: 'CAT-4', height: '62 м', feature: 'Қанатты + Қышқыл құйрық',
+                bodyColor: 0x1e293b, bellyColor: 0xca8a04, glowColor: 0xa3e635, hornColor: 0xfacc15,
+                scale: 1.02, posture: 'winged',
+                desc: 'Аспан мен теңізді қатар билейтін қанатты Кайдзю. Құйрығындағы қысқышымен Егерді көкке көтере алады.'
+            },
+            {
+                id: 3, name: 'Slattern', cat: 'CAT-5', height: '181 м', feature: '3 Құйрық + Тұңғиық титаны',
+                bodyColor: 0x171a21, bellyColor: 0x3f232b, glowColor: 0xff1e42, hornColor: 0xe2e8f0,
+                scale: 1.24, posture: 'titan',
+                desc: 'Алғашқы тіркелген Category-5 алыбы. Үш құйрығы мен қалың қабыршақты сауыты бар нағыз сұмдық.'
+            },
+            {
+                id: 4, name: 'Trespasser', cat: 'CAT-1', height: '92 м', feature: 'Броньды тасбақа-бас',
+                bodyColor: 0x3f3a32, bellyColor: 0x78553a, glowColor: 0xff9900, hornColor: 0xf59e0b,
+                scale: 1.0, posture: 'hunched',
+                desc: '2013 жылы мұхит түбінен алғаш көтерілген Кайдзю. Қалқан тәрізді басы артиллерияға төзімді.'
+            },
+            {
+                id: 5, name: 'Mutavore', cat: 'CAT-4', height: '91 м', feature: 'Қос мүйіз + Қос жүрек',
+                bodyColor: 0x27272a, bellyColor: 0x57534e, glowColor: 0xff4500, hornColor: 0xf8fafc,
+                scale: 1.04, posture: 'gorilla',
+                desc: 'Сидней қорғаныс қабырғасын бұзған екі мүйізді жойқын Кайдзю.'
+            },
+            {
+                id: 6, name: 'Raiju', cat: 'CAT-4', height: '89 м', feature: 'Акула-бас + Қос жақ',
+                bodyColor: 0x1e1b4b, bellyColor: 0x7c2d12, glowColor: 0x38bdf8, hornColor: 0xfef08a,
+                scale: 1.03, posture: 'predator',
+                desc: 'Су астында найзағайдай жылдам жүзетін, екі қатар азу тісті қорқынышты жыртқыш.'
+            },
+            {
+                id: 7, name: 'Scunner', cat: 'CAT-4', height: '134 м', feature: 'Бұқа мүйіз + Броньды кеуде',
+                bodyColor: 0x292524, bellyColor: 0x451a03, glowColor: 0xf97316, hornColor: 0xe7e5e4,
+                scale: 1.14, posture: 'titan',
+                desc: 'Тұңғиық қақпасын күзеткен алып өгіз-Кайдзю, жойқын тарандық соққысымен танымал.'
+            },
+            { id: 8, name: 'Onibaba', cat: 'CAT-1', height: '60 м', feature: 'Шаян-қабық + Қысқыштар',
+                bodyColor: 0x451a1a, bellyColor: 0x7f1d1d, glowColor: 0xff2a00, hornColor: 0xfca5a5,
+                scale: 0.94, posture: 'crab',
+                desc: 'Қорқынышты өрмекші-шаян пішінді Кайдзю, үшкір тікенектері мен алып қысқыштары бар.'
+            },
+            {
+                id: 9, name: 'Mega-Kaiju', cat: 'CAT-5+', height: '130 м', feature: 'Біріккен Гибрид Монстр',
+                bodyColor: 0x0f0f14, bellyColor: 0x6d1212, glowColor: 0xff0044, hornColor: 0xffd700,
+                scale: 1.28, posture: 'mega',
+                desc: 'Бірнеше Кайдзюдің денесінен біріктірілген ең қорқынышты соңғы мутант-титан.'
+            }
+        ];
+
+        // --- APPLICATION STATE ---
+
+        const state = {
+            mode: 'jaeger', // 'jaeger' | 'kaiju' | 'showdown'
+            chassisId: 'gipsy',
+            leftArm: 'plasma',
+            rightArm: 'sword',
+            legs: 'strider',
+            pilot1: 'raleigh',
+            pilot2: 'mako',
+            kaijuId: 0,
+            cityVisible: true,
+            peopleVisible: true,
+            soundMuted: false,
+            arActive: false,
+            arScale: 1.0,
+            modelYawOffset: 0
+        };
+
+        // --- PROCEDURAL WEB AUDIO SYNTHESIZER ---
+
+        const AudioEngine = {
+            ctx: null,
+            ensureContext() {
+                if (state.soundMuted) return null;
+                try {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume();
+                    }
+                    return this.ctx;
+                } catch (_) {
+                    return null;
+                }
+            },
+            playClank() {
+                const ctx = this.ensureContext();
+                if (!ctx) return;
+                const now = ctx.currentTime;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.exponentialRampToValueAtTime(52, now + 0.16);
+
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.19);
+            },
+            playDriftHum() {
+                const ctx = this.ensureContext();
+                if (!ctx) return;
+                const now = ctx.currentTime;
+                const osc1 = ctx.createOscillator();
+                const osc2 = ctx.createOscillator();
+                const gain = ctx.createGain();
+
+                osc1.type = 'sine';
+                osc2.type = 'triangle';
+                osc1.frequency.setValueAtTime(110, now);
+                osc1.frequency.exponentialRampToValueAtTime(220, now + 0.35);
+                osc2.frequency.setValueAtTime(165, now);
+                osc2.frequency.exponentialRampToValueAtTime(330, now + 0.35);
+
+                gain.gain.setValueAtTime(0.08, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+
+                osc1.connect(gain);
+                osc2.connect(gain);
+                gain.connect(ctx.destination);
+                osc1.start(now);
+                osc2.start(now);
+                osc1.stop(now + 0.4);
+                osc2.stop(now + 0.4);
+            },
+            playKaijuRoar() {
+                const ctx = this.ensureContext();
+                if (!ctx) return;
+                const now = ctx.currentTime;
+                const osc = ctx.createOscillator();
+                const lfo = ctx.createOscillator();
+                const lfoGain = ctx.createGain();
+                const gain = ctx.createGain();
+
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(95, now);
+                osc.frequency.linearRampToValueAtTime(62, now + 0.55);
+
+                lfo.type = 'sine';
+                lfo.frequency.setValueAtTime(22, now);
+                lfoGain.gain.setValueAtTime(24, now);
+
+                lfo.connect(lfoGain);
+                lfoGain.connect(osc.frequency);
+
+                gain.gain.setValueAtTime(0.01, now);
+                gain.gain.linearRampToValueAtTime(0.18, now + 0.08);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                lfo.start(now);
+                osc.start(now);
+                lfo.stop(now + 0.62);
+                osc.stop(now + 0.62);
+            },
+            playAlert() {
+                const ctx = this.ensureContext();
+                if (!ctx) return;
+                const now = ctx.currentTime;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.setValueAtTime(680, now + 0.08);
+
+                gain.gain.setValueAtTime(0.07, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.19);
+            }
+        };
+
+        // --- UI & TOAST HELPERS ---
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('hud-toast');
+            if (!toast) return;
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0', '-translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', '-translate-y-2');
+            }, 2200);
+        }
+
+        function toggleSoundMute() {
+            state.soundMuted = !state.soundMuted;
+            const btn = document.getElementById('sound-toggle-btn');
+            if (btn) {
+                btn.textContent = state.soundMuted ? '🔇 Үнсіз' : '🔊 Дыбыс';
+                btn.classList.toggle('active', !state.soundMuted);
+            }
+            if (!state.soundMuted) AudioEngine.playAlert();
+            showToast(state.soundMuted ? 'ДЫБЫС ӨШІРІЛДІ' : 'ДЫБЫС ҚОСЫЛДЫ');
+        }
+
+        function toggleCityEnvironment() {
+            state.cityVisible = !state.cityVisible;
+            if (cityGroup) cityGroup.visible = state.cityVisible && !state.arActive;
+            if (peopleGroup) peopleGroup.visible = state.peopleVisible && state.cityVisible && !state.arActive;
+            const btn = document.getElementById('city-toggle-btn');
+            if (btn) {
+                btn.classList.toggle('active', state.cityVisible);
+            }
+            AudioEngine.playAlert();
+            showToast(state.cityVisible ? 'ЖАҒАЖАЙ & ҚАЛА ОРТАСЫ АШЫҚ' : 'ОРТА ЖАСЫРЫЛДЫ');
+        }
+
+        function togglePeopleVisibility() {
+            state.peopleVisible = !state.peopleVisible;
+            if (peopleGroup) {
+                peopleGroup.visible = state.peopleVisible && state.cityVisible && !state.arActive;
+            }
+            const btn = document.getElementById('people-toggle-btn');
+            if (btn) {
+                btn.classList.toggle('active', state.peopleVisible);
+            }
+            AudioEngine.playAlert();
+            showToast(state.peopleVisible ? 'ЖАҒАЛАУДАҒЫ АДАМДАР КӨРІНУДЕ' : 'АДАМДАР ЖАСЫРЫЛДЫ');
+        }
+
+        function setCameraPreset(preset) {
+            if (preset === 'hero') {
+                orbitTarget.set(0, 5.2, 0);
+                orbitYaw = 0.25;
+                orbitPitch = 0.24;
+                orbitDist = state.mode === 'showdown' ? 22 : 16.5;
+                showToast('КАМЕРА: ІРІ ПЛАН');
+            } else if (preset === 'beach') {
+                orbitTarget.set(2.5, 2.2, 9.5);
+                orbitYaw = -0.52;
+                orbitPitch = 0.16;
+                orbitDist = 15.5;
+                showToast('КАМЕРА: ЖАҒАЖАЙ ЖӘНЕ АДАМДАР');
+            } else if (preset === 'city') {
+                orbitTarget.set(0, 6.5, -5.5);
+                orbitYaw = 0.68;
+                orbitPitch = 0.26;
+                orbitDist = 27.5;
+                showToast('КАМЕРА: ҚИРАҒАН ҚАЛА ШАЙҚАСЫ');
+            }
+            updateCameraOrbit();
+            AudioEngine.playAlert();
+        }
+
+        function buildControlMenus() {
+            // 1. 8 Jaeger Chassis Buttons
+            const chassisGrid = document.getElementById('jaeger-chassis-grid');
+            if (chassisGrid) {
+                chassisGrid.innerHTML = JAEGER_CHASSIS.map(c => `
+                    <button id="chassis-btn-${c.id}" onclick="selectChassis('${c.id}')" class="hud-btn ${state.chassisId === c.id ? 'active' : ''} p-2 rounded-lg text-left">
+                        <div class="text-xs font-bold text-white truncate">${c.name}</div>
+                        <div class="text-[10px] font-orbitron text-cyan-300">${c.mark}</div>
+                    </button>
+                `).join('');
+            }
+
+            // 2. Left Arm Buttons
+            const leftGrid = document.getElementById('left-arm-grid');
+            if (leftGrid) {
+                leftGrid.innerHTML = LEFT_ARM_WEAPONS.map(w => `
+                    <button id="left-arm-btn-${w.id}" onclick="selectLeftArm('${w.id}')" class="hud-btn ${state.leftArm === w.id ? 'active' : ''} px-2 py-1.5 rounded-lg text-left text-xs font-bold truncate">
+                        ${w.label}
+                    </button>
+                `).join('');
+            }
+
+            // 3. Right Arm Buttons
+            const rightGrid = document.getElementById('right-arm-grid');
+            if (rightGrid) {
+                rightGrid.innerHTML = RIGHT_ARM_WEAPONS.map(w => `
+                    <button id="right-arm-btn-${w.id}" onclick="selectRightArm('${w.id}')" class="hud-btn ${state.rightArm === w.id ? 'active' : ''} px-2 py-1.5 rounded-lg text-left text-xs font-bold truncate">
+                        ${w.label}
+                    </button>
+                `).join('');
+            }
+
+            // 4. Leg Chassis Buttons
+            const legsGrid = document.getElementById('legs-grid');
+            if (legsGrid) {
+                legsGrid.innerHTML = LEG_CHASSIS.map(l => `
+                    <button id="legs-btn-${l.id}" onclick="selectLegs('${l.id}')" class="hud-btn ${state.legs === l.id ? 'active' : ''} px-2 py-1.5 rounded-lg text-left text-xs font-bold truncate">
+                        ${l.name}
+                    </button>
+                `).join('');
+            }
+
+            // 5. 6 Pilots Dropdowns
+            const p1Select = document.getElementById('pilot-slot-1');
+            const p2Select = document.getElementById('pilot-slot-2');
+            const pilotOptionsHtml = PILOTS.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+            if (p1Select) {
+                p1Select.innerHTML = pilotOptionsHtml;
+                p1Select.value = state.pilot1;
+            }
+            if (p2Select) {
+                p2Select.innerHTML = pilotOptionsHtml;
+                p2Select.value = state.pilot2;
+            }
+
+            // 6. 10 Kaiju Buttons
+            const kaijuListEl = document.getElementById('kaiju-list');
+            if (kaijuListEl) {
+                kaijuListEl.innerHTML = KAIJU_LIST.map(k => `
+                    <button id="kaiju-btn-${k.id}" onclick="selectKaiju(${k.id})" class="hud-btn ${state.kaijuId === k.id ? 'active' : ''} p-2 rounded-lg text-left">
+                        <div class="text-xs font-bold text-white truncate">${k.name}</div>
+                        <div class="text-[10px] font-orbitron text-orange-300">${k.cat} • ${k.height}</div>
+                    </button>
+                `).join('');
+            }
+
+            updatePilotReadout();
+            updateKaijuDossier();
+            updateStatusBanner();
+        }
+
+        function updateActiveButtonStates() {
+            JAEGER_CHASSIS.forEach(c => {
+                const el = document.getElementById(`chassis-btn-${c.id}`);
+                if (el) el.classList.toggle('active', state.chassisId === c.id);
+            });
+            LEFT_ARM_WEAPONS.forEach(w => {
+                const el = document.getElementById(`left-arm-btn-${w.id}`);
+                if (el) el.classList.toggle('active', state.leftArm === w.id);
+            });
+            RIGHT_ARM_WEAPONS.forEach(w => {
+                const el = document.getElementById(`right-arm-btn-${w.id}`);
+                if (el) el.classList.toggle('active', state.rightArm === w.id);
+            });
+            LEG_CHASSIS.forEach(l => {
+                const el = document.getElementById(`legs-btn-${l.id}`);
+                if (el) el.classList.toggle('active', state.legs === l.id);
+            });
+            KAIJU_LIST.forEach(k => {
+                const el = document.getElementById(`kaiju-btn-${k.id}`);
+                if (el) el.classList.toggle('active', state.kaijuId === k.id);
+            });
+        }
+
+        function getPilotById(id) {
+            return PILOTS.find(p => p.id === id) || PILOTS[0];
+        }
+
+        function getChassisById(id) {
+            return JAEGER_CHASSIS.find(c => c.id === id) || JAEGER_CHASSIS[0];
+        }
+
+        function updatePilotReadout() {
+            const p1 = getPilotById(state.pilot1);
+            const p2 = getPilotById(state.pilot2);
+            const samePilot = p1.id === p2.id;
+            const avg = Math.round((p1.syncBase + p2.syncBase) / 2);
+            const syncPct = samePilot ? Math.max(72, avg - 14) : Math.min(99, avg + 2);
+
+            const badge = document.getElementById('drift-sync-badge');
+            const namesEl = document.getElementById('drift-pair-names');
+            const compEl = document.getElementById('drift-compatibility-text');
+
+            if (badge) badge.textContent = `SYNC ${syncPct}%`;
+            if (namesEl) namesEl.textContent = `${p1.name} × ${p2.name}`;
+            if (compEl) {
+                if (samePilot) {
+                    compEl.className = 'text-[11px] text-amber-300';
+                    compEl.textContent = 'Ескерту: Бір пилот екі ми слотын жүктеп тұр (Қосарлы Дрифт ұсынылады)';
+                } else if (syncPct >= 93) {
+                    compEl.className = 'text-[11px] text-emerald-300';
+                    compEl.textContent = 'Нейрондық Дрифт: Мінсіз синхрондалу • Соққы дәлдігі жоғары';
+                } else {
+                    compEl.className = 'text-[11px] text-cyan-300';
+                    compEl.textContent = 'Нейрондық Дрифт: Тұрақты байланыс • Талдау режимі белсенді';
+                }
+            }
+        }
+
+        function onPilotSelectionChange() {
+            const p1Select = document.getElementById('pilot-slot-1');
+            const p2Select = document.getElementById('pilot-slot-2');
+            if (p1Select) state.pilot1 = p1Select.value;
+            if (p2Select) state.pilot2 = p2Select.value;
+            updatePilotReadout();
+            rebuildJaeger();
+            spawnSparkBurst(new THREE.Vector3(0, 8.2, 0), 0x00f3ff, 22);
+            AudioEngine.playDriftHum();
+            const p1 = getPilotById(state.pilot1);
+            const p2 = getPilotById(state.pilot2);
+            showToast(`ДРИФТ: ${p1.name} & ${p2.name}`);
+        }
+
+        function updateKaijuDossier() {
+            const k = KAIJU_LIST[state.kaijuId] || KAIJU_LIST[0];
+            const catBadge = document.getElementById('kaiju-cat-badge');
+            const nameTitle = document.getElementById('kaiju-name-title');
+            const descEl = document.getElementById('kaiju-desc');
+            const heightEl = document.getElementById('kaiju-height');
+            const featEl = document.getElementById('kaiju-feature');
+
+            if (catBadge) catBadge.textContent = k.cat;
+            if (nameTitle) nameTitle.textContent = k.name;
+            if (descEl) descEl.textContent = k.desc;
+            if (heightEl) heightEl.textContent = k.height;
+            if (featEl) featEl.textContent = k.feature;
+        }
+
+        function updateStatusBanner() {
+            const chassis = getChassisById(state.chassisId);
+            const leftW = LEFT_ARM_WEAPONS.find(w => w.id === state.leftArm);
+            const rightW = RIGHT_ARM_WEAPONS.find(w => w.id === state.rightArm);
+            const kaiju = KAIJU_LIST[state.kaijuId] || KAIJU_LIST[0];
+            const pill = document.getElementById('live-status-pill');
+            const markBadge = document.getElementById('jaeger-mark-badge');
+
+            if (markBadge) markBadge.textContent = chassis.mark;
+            if (!pill) return;
+
+            if (state.mode === 'kaiju') {
+                pill.textContent = `КАЙДЗЮ: ${kaiju.name.toUpperCase()} (${kaiju.cat})`;
+            } else if (state.mode === 'showdown') {
+                pill.textContent = `1v1: ${chassis.name.toUpperCase()} VS ${kaiju.name.toUpperCase()}`;
+            } else {
+                pill.textContent = `${chassis.name.toUpperCase()} • ${leftW ? leftW.short : ''} / ${rightW ? rightW.short : ''}`;
+            }
+        }
+
+        function setAppMode(newMode) {
+            state.mode = newMode;
+
+            const jBtn = document.getElementById('mode-btn-jaeger');
+            const kBtn = document.getElementById('mode-btn-kaiju');
+            const sBtn = document.getElementById('mode-btn-showdown');
+            const jDrawer = document.getElementById('jaeger-drawer');
+            const kDrawer = document.getElementById('kaiju-drawer');
+            const sub = document.getElementById('mode-subtitle');
+
+            if (jBtn) jBtn.classList.toggle('active', newMode === 'jaeger');
+            if (kBtn) kBtn.classList.toggle('active', newMode === 'kaiju');
+            if (sBtn) sBtn.classList.toggle('active', newMode === 'showdown');
+
+            if (newMode === 'jaeger') {
+                if (jDrawer) jDrawer.classList.remove('hidden');
+                if (kDrawer) kDrawer.classList.add('hidden');
+                if (sub) sub.textContent = '3D & AR ҚОРҒАНЫС ЖҮЙЕСІ • ЕГЕР КОНСТРУКТОРЫ';
+                showToast('ЕГЕР КОНСТРУКТОРЫ АШЫЛДЫ');
+            } else if (newMode === 'kaiju') {
+                if (jDrawer) jDrawer.classList.add('hidden');
+                if (kDrawer) kDrawer.classList.remove('hidden');
+                if (sub) sub.textContent = '3D & AR ҚОРҒАНЫС ЖҮЙЕСІ • 10 КАЙДЗЮ МОНСТРЫ';
+                AudioEngine.playKaijuRoar();
+                showToast(`КАЙДЗЮ АРХИВІ: ${KAIJU_LIST[state.kaijuId].name.toUpperCase()}`);
+            } else {
+                // 1v1 Showdown: show both compactly on desktop or keep controls accessible
+                if (jDrawer) jDrawer.classList.remove('hidden');
+                if (kDrawer) kDrawer.classList.remove('hidden');
+                if (sub) sub.textContent = '1v1 ШАЙҚАС АРЕНАСЫ • ЕГЕР VS КАЙДЗЮ';
+                AudioEngine.playAlert();
+                showToast('1v1 ШАЙҚАС РЕЖИМІ БАСТАЛДЫ');
+            }
+
+            applySceneLayout();
+            updateStatusBanner();
+        }
+
+        // --- PART SWAP HANDLERS ---
+
+        function selectChassis(id) {
+            state.chassisId = id;
+            updateActiveButtonStates();
+            updateStatusBanner();
+            rebuildJaeger();
+            spawnSparkBurst(new THREE.Vector3(0, 6.8, 0), 0x00f3ff, 28);
+            AudioEngine.playClank();
+            showToast(`КОРПУС: ${getChassisById(id).name.toUpperCase()}`);
+        }
+
+        function selectLeftArm(id) {
+            state.leftArm = id;
+            updateActiveButtonStates();
+            updateStatusBanner();
+            rebuildJaeger();
+            spawnSparkBurst(new THREE.Vector3(2.4, 6.2, 0.6), 0x38bdf8, 22);
+            AudioEngine.playClank();
+            const w = LEFT_ARM_WEAPONS.find(item => item.id === id);
+            showToast(`СОЛ ҚОЛ: ${w ? w.label.toUpperCase() : id}`);
+        }
+
+        function selectRightArm(id) {
+            state.rightArm = id;
+            updateActiveButtonStates();
+            updateStatusBanner();
+            rebuildJaeger();
+            spawnSparkBurst(new THREE.Vector3(-2.4, 6.2, 0.6), 0xff8c00, 22);
+            AudioEngine.playClank();
+            const w = RIGHT_ARM_WEAPONS.find(item => item.id === id);
+            showToast(`ОҢ ҚОЛ: ${w ? w.label.toUpperCase() : id}`);
+        }
+
+        function selectLegs(id) {
+            state.legs = id;
+            updateActiveButtonStates();
+            rebuildJaeger();
+            spawnSparkBurst(new THREE.Vector3(0, 2.2, 0), 0xfbbf24, 24);
+            AudioEngine.playClank();
+            const l = LEG_CHASSIS.find(item => item.id === id);
+            showToast(`АЯҚ ШАССИІ: ${l ? l.name.toUpperCase() : id}`);
+        }
+
+        function selectKaiju(idx) {
+            state.kaijuId = idx;
+            updateActiveButtonStates();
+            updateKaijuDossier();
+            updateStatusBanner();
+            rebuildKaiju(idx);
+            const k = KAIJU_LIST[idx];
+            spawnSparkBurst(new THREE.Vector3(0, 5.2, 0), k ? k.glowColor : 0xff3b00, 28);
+            AudioEngine.playKaijuRoar();
+            showToast(`КАЙДЗЮ: ${k ? k.name.toUpperCase() : ''}`);
+        }
+
+        function randomizeJaegerConfig() {
+            const rnd = arr => arr[Math.floor(Math.random() * arr.length)];
+            state.chassisId = rnd(JAEGER_CHASSIS).id;
+            state.leftArm = rnd(LEFT_ARM_WEAPONS).id;
+            state.rightArm = rnd(RIGHT_ARM_WEAPONS).id;
+            state.legs = rnd(LEG_CHASSIS).id;
+
+            const p1 = rnd(PILOTS);
+            const others = PILOTS.filter(p => p.id !== p1.id);
+            const p2 = rnd(others);
+            state.pilot1 = p1.id;
+            state.pilot2 = p2.id;
+
+            const p1Select = document.getElementById('pilot-slot-1');
+            const p2Select = document.getElementById('pilot-slot-2');
+            if (p1Select) p1Select.value = state.pilot1;
+            if (p2Select) p2Select.value = state.pilot2;
+
+            updateActiveButtonStates();
+            updatePilotReadout();
+            updateStatusBanner();
+            rebuildJaeger();
+            spawnSparkBurst(new THREE.Vector3(0, 6.5, 0), 0x00f3ff, 34);
+            AudioEngine.playDriftHum();
+            showToast('КЕЗДЕЙСОҚ ЕГЕР КОНФИГУРАЦИЯСЫ');
+        }
+
+        // --- ACTION ANIMATIONS ---
+
+        let actionAnim = null; // { type: 'jaeger' | 'kaiju', timer: number, duration: number }
+
+        function triggerJaegerAttack() {
+            actionAnim = { type: 'jaeger', timer: 0, duration: 0.75 };
+            AudioEngine.playClank();
+            spawnSparkBurst(new THREE.Vector3(0, 6.0, 2.5), 0x00f3ff, 35);
+            showToast('ЕГЕР СОҚҚЫСЫ БЕЛСЕНДІ!');
+        }
+
+        function triggerKaijuRoar() {
+            actionAnim = { type: 'kaiju', timer: 0, duration: 0.85 };
+            const k = KAIJU_LIST[state.kaijuId] || KAIJU_LIST[0];
+            AudioEngine.playKaijuRoar();
+            spawnSparkBurst(new THREE.Vector3(0, 5.5, 2.2), k.glowColor, 35);
+            showToast(`${k.name.toUpperCase()} АҚЫРЫП ШАБУЫЛДАДЫ!`);
+        }
+
+        // --- AR CAMERA MODE ---
+
+        let cameraStream = null;
+
+        async function toggleARMode() {
+            const videoEl = document.getElementById('ar-video');
+            const arBtn = document.getElementById('ar-toggle-btn');
+            const arPanel = document.getElementById('ar-controls');
+            const arNote = document.getElementById('ar-status-note');
+
+            if (!state.arActive) {
+                state.arActive = true;
+                document.body.classList.add('ar-active');
+                if (arBtn) arBtn.classList.add('active');
+                if (arPanel) arPanel.classList.remove('hidden');
+
+                // Make WebGL canvas background transparent so live camera shows through
+                if (renderer) {
+                    renderer.setClearColor(0x000000, 0);
+                }
+                if (scene) {
+                    scene.fog = null;
+                }
+                if (cityGroup) {
+                    cityGroup.visible = false;
+                }
+                if (peopleGroup) {
+                    peopleGroup.visible = false;
+                }
+
+                try {
+                    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                        cameraStream = await navigator.mediaDevices.getUserMedia({
+                            video: { facingMode: { ideal: 'environment' } },
+                            audio: false
+                        });
+                        if (videoEl) {
+                            videoEl.srcObject = cameraStream;
+                            videoEl.classList.add('active');
+                            await videoEl.play().catch(() => {});
+                        }
+                        if (arNote) {
+                            arNote.textContent = 'Камера қосулы. 3D модель нақты көрініс үстінде көрсетілуде.';
+                        }
+                        showToast('AR КАМЕРА РЕЖИМІ ҚОСЫЛДЫ');
+                    } else {
+                        if (arNote) {
+                            arNote.textContent = 'Бұл браузерде камера API қолжетімсіз. Мөлдір AR көрініс режимі белсенді.';
+                        }
+                        showToast('AR МӨЛДІР РЕЖИМІ ҚОСЫЛДЫ');
+                    }
+                } catch (err) {
+                    if (arNote) {
+                        arNote.textContent = 'Камера рұқсаты берілмеді немесе құрылғыда камера жоқ. Мөлдір AR сахнасы ашық.';
+                    }
+                    showToast('КАМЕРА ҚОЛЖЕТІМСІЗ • МӨЛДІР AR');
+                }
+
+                applySceneLayout();
+            } else {
+                stopARMode();
+                showToast('AR РЕЖИМІ ЖАБЫЛДЫ');
+            }
+        }
+
+        function stopARMode() {
+            state.arActive = false;
+            document.body.classList.remove('ar-active');
+
+            const videoEl = document.getElementById('ar-video');
+            const arBtn = document.getElementById('ar-toggle-btn');
+            const arPanel = document.getElementById('ar-controls');
+
+            if (arBtn) arBtn.classList.remove('active');
+            if (arPanel) arPanel.classList.add('hidden');
+
+            if (cameraStream) {
+                try {
+                    cameraStream.getTracks().forEach(t => t.stop());
+                } catch (_) {}
+                cameraStream = null;
+            }
+            if (videoEl) {
+                videoEl.classList.remove('active');
+                videoEl.srcObject = null;
+            }
+
+            if (renderer) {
+                renderer.setClearColor(0x0b1018, 1);
+            }
+            if (scene) {
+                scene.fog = new THREE.FogExp2(0x14100d, 0.013);
+            }
+            if (cityGroup) {
+                cityGroup.visible = state.cityVisible;
+            }
+            if (peopleGroup) {
+                peopleGroup.visible = state.peopleVisible && state.cityVisible;
+            }
+
+            applySceneLayout();
+        }
+
+        function setARModelScale(val) {
+            const parsed = parseFloat(val);
+            if (Number.isNaN(parsed)) return;
+            state.arScale = parsed;
+            const label = document.getElementById('ar-scale-label');
+            if (label) label.textContent = `${parsed.toFixed(2)}x`;
+            applySceneLayout();
+        }
+
+        function rotateARModel(deltaRad) {
+            state.modelYawOffset += deltaRad;
+            applySceneLayout();
+        }
+
+        function resetViewAndTransform() {
+            state.arScale = 1.0;
+            state.modelYawOffset = 0;
+            const slider = document.getElementById('ar-scale-slider');
+            const label = document.getElementById('ar-scale-label');
+            if (slider) slider.value = '1.0';
+            if (label) label.textContent = '1.00x';
+
+            orbitYaw = 0;
+            orbitPitch = 0.28;
+            orbitDist = state.mode === 'showdown' ? 24 : 19;
+            applySceneLayout();
+            showToast('КӨРІНІС ҚАЛПЫНА КЕЛТІРІЛДІ');
+        }
+
+        // --- THREE.JS SCENE, RUINED CITY, JAEGER & KAIJU BUILDERS ---
+
+        let scene = null;
+        let camera = null;
+        let renderer = null;
+        let clock = null;
+
+        let cityGroup = null;
+        let peopleGroup = null;
+        let jaegerGroup = null;
+        let kaijuGroup = null;
+        let fxGroup = null;
+
+        let jaegerRefs = {};
+        let kaijuRefs = {};
+        let fireMeshes = [];
+        let smokeMeshes = [];
+        let waveSurfMesh = null;
+        let waveBasePositions = null;
+        let foamMesh = null;
+        let peopleActors = [];
+        let ashPoints = null;
+        let sparks = [];
+
+        // Camera Orbit State (Pure pointer drag orbit, pan & wheel zoom—no external module import needed)
+        let orbitYaw = 0;
+        let orbitPitch = 0.26;
+        let orbitDist = 19;
+        let orbitTarget = new THREE.Vector3(0, 5.2, 0);
+
+        let isDragging = false;
+        let isPanning = false;
+        let prevPointerX = 0;
+        let prevPointerY = 0;
+
+        function updateCameraOrbit() {
+            if (!camera) return;
+            const pitch = Math.max(0.04, Math.min(Math.PI * 0.46, orbitPitch));
+            const horiz = Math.cos(pitch) * orbitDist;
+            const vert = Math.sin(pitch) * orbitDist;
+            camera.position.set(
+                orbitTarget.x + Math.sin(orbitYaw) * horiz,
+                orbitTarget.y + vert,
+                orbitTarget.z + Math.cos(orbitYaw) * horiz
+            );
+            camera.lookAt(orbitTarget);
+        }
+
+        function attachPointerControls(canvasEl) {
+            if (!canvasEl) return;
+            canvasEl.addEventListener('contextmenu', (e) => e.preventDefault());
+            canvasEl.addEventListener('pointerdown', (e) => {
+                isDragging = true;
+                isPanning = (e.button === 2 || e.shiftKey);
+                prevPointerX = e.clientX;
+                prevPointerY = e.clientY;
+            });
+            window.addEventListener('pointerup', () => {
+                isDragging = false;
+                isPanning = false;
+            });
+            window.addEventListener('pointermove', (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - prevPointerX;
+                const dy = e.clientY - prevPointerY;
+                prevPointerX = e.clientX;
+                prevPointerY = e.clientY;
+
+                if (isPanning) {
+                    const rightVec = new THREE.Vector3(Math.cos(orbitYaw), 0, -Math.sin(orbitYaw));
+                    const panScale = orbitDist * 0.0018;
+                    orbitTarget.addScaledVector(rightVec, -dx * panScale);
+                    orbitTarget.y = Math.max(0.5, Math.min(18, orbitTarget.y + dy * panScale));
+                } else {
+                    orbitYaw -= dx * 0.0075;
+                    orbitPitch += dy * 0.0065;
+                }
+                updateCameraOrbit();
+            });
+            canvasEl.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                orbitDist = Math.max(7.0, Math.min(48, orbitDist + e.deltaY * 0.013));
+                updateCameraOrbit();
+            }, { passive: false });
+        }
+
+        // Procedural Studio + Stormy Sky + Fire PMREM Environment Map for Film-Grade Reflections
+        function createCinematicEnvMap(rendererInstance) {
+            try {
+                if (!rendererInstance || typeof THREE.PMREMGenerator === 'undefined') return null;
+                const envScene = new THREE.Scene();
+                envScene.background = new THREE.Color(0x162232);
+
+                const skyDome = new THREE.Mesh(
+                    new THREE.SphereGeometry(25, 24, 16),
+                    new THREE.MeshBasicMaterial({ color: 0x1e334d, side: THREE.BackSide })
+                );
+                envScene.add(skyDome);
+
+                const sunPanel = new THREE.Mesh(
+                    new THREE.PlaneGeometry(10, 6),
+                    new THREE.MeshBasicMaterial({ color: 0xffe8c2, side: THREE.DoubleSide })
+                );
+                sunPanel.position.set(12, 11, 10);
+                sunPanel.lookAt(0, 0, 0);
+                envScene.add(sunPanel);
+
+                const cyanRimPanel = new THREE.Mesh(
+                    new THREE.PlaneGeometry(12, 5),
+                    new THREE.MeshBasicMaterial({ color: 0x00f3ff, side: THREE.DoubleSide })
+                );
+                cyanRimPanel.position.set(-14, 7, 8);
+                cyanRimPanel.lookAt(0, 0, 0);
+                envScene.add(cyanRimPanel);
+
+                const fireBouncePanel = new THREE.Mesh(
+                    new THREE.PlaneGeometry(14, 4),
+                    new THREE.MeshBasicMaterial({ color: 0xff5a00, side: THREE.DoubleSide })
+                );
+                fireBouncePanel.position.set(6, 2, -13);
+                fireBouncePanel.lookAt(0, 0, 0);
+                envScene.add(fireBouncePanel);
+
+                const pmrem = new THREE.PMREMGenerator(rendererInstance);
+                pmrem.compileEquirectangularShader();
+                const rt = pmrem.fromScene(envScene, 0.035);
+                pmrem.dispose();
+                return rt.texture;
+            } catch (_) {
+                return null;
+            }
+        }
+
+        function buildBeachAndRuinedCity() {
+            if (!cityGroup) return;
+            while (cityGroup.children.length > 0) {
+                cityGroup.remove(cityGroup.children[0]);
+            }
+            fireMeshes = [];
+            smokeMeshes = [];
+
+            let seed = 108;
+            const rand = () => {
+                seed = (seed * 1664525 + 1013904223) % 4294967296;
+                return seed / 4294967296;
+            };
+
+            // 1. Coastal Beach Terrain: dry golden sand + damp/wet dark sand near shoreline
+            const drySand = new THREE.Mesh(
+                new THREE.PlaneGeometry(150, 150, 16, 16),
+                new THREE.MeshStandardMaterial({ color: 0x8c7352, roughness: 0.92, metalness: 0.05 })
+            );
+            drySand.rotation.x = -Math.PI / 2;
+            drySand.position.set(0, -0.04, 18);
+            drySand.receiveShadow = true;
+            cityGroup.add(drySand);
+
+            const wetSand = new THREE.Mesh(
+                new THREE.PlaneGeometry(150, 34, 16, 8),
+                new THREE.MeshStandardMaterial({ color: 0x3b3024, roughness: 0.22, metalness: 0.55 })
+            );
+            wetSand.rotation.x = -Math.PI / 2;
+            wetSand.position.set(0, 0.01, 13.5);
+            wetSand.receiveShadow = true;
+            cityGroup.add(wetSand);
+
+            // Seawall & broken coastal promenade along z = 21
+            const seawallMat = new THREE.MeshStandardMaterial({ color: 0x333c48, roughness: 0.78, metalness: 0.35 });
+            for (let w = -6; w <= 6; w++) {
+                const segLen = 5.6;
+                const brokenTop = (w === -2 || w === 3) ? 0.68 : 1.05;
+                const wall = new THREE.Mesh(
+                    new THREE.BoxGeometry(segLen, brokenTop, 1.15),
+                    seawallMat
+                );
+                wall.position.set(w * 6.1, brokenTop / 2, 21.5);
+                wall.rotation.z = (w === 3) ? -0.06 : 0;
+                wall.castShadow = true;
+                wall.receiveShadow = true;
+                cityGroup.add(wall);
+            }
+
+            // Scattered coastal rocks & wreckage along shoreline
+            const rockMat = new THREE.MeshStandardMaterial({ color: 0x28303b, roughness: 0.72, metalness: 0.32 });
+            for (let r = 0; r < 22; r++) {
+                const rx = (rand() - 0.5) * 68;
+                const rz = 6.5 + rand() * 14.5;
+                const rock = new THREE.Mesh(
+                    new THREE.DodecahedronGeometry(0.45 + rand() * 1.15, 0),
+                    rockMat
+                );
+                rock.position.set(rx, 0.25 + rand() * 0.35, rz);
+                rock.rotation.set(rand() * 2, rand() * 2, rand() * 2);
+                rock.scale.set(1.2, 0.75, 1.0);
+                rock.castShadow = true;
+                rock.receiveShadow = true;
+                cityGroup.add(rock);
+            }
+
+            // 2. Animated Ocean Waves with Specular Glints & Breaking Foam Crest
+            const waveGeo = new THREE.PlaneGeometry(160, 75, 64, 36);
+            waveGeo.rotateX(-Math.PI / 2);
+            waveBasePositions = new Float32Array(waveGeo.attributes.position.array);
+            const waveMat = new THREE.MeshStandardMaterial({
+                color: 0x0b3b54,
+                emissive: 0x041622,
+                emissiveIntensity: 0.35,
+                roughness: 0.14,
+                metalness: 0.86,
+                transparent: true,
+                opacity: 0.92
+            });
+            waveSurfMesh = new THREE.Mesh(waveGeo, waveMat);
+            waveSurfMesh.position.set(0, 0.22, -22);
+            cityGroup.add(waveSurfMesh);
+
+            foamMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(120, 0.14, 1.35),
+                new THREE.MeshBasicMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.62 })
+            );
+            foamMesh.position.set(0, 0.14, 8.5);
+            cityGroup.add(foamMesh);
+
+            // 3. Ruined Coastal City Skyline (broken towers, sheared concrete, exposed rebar, fires & smoke)
+            const bldgMatA = new THREE.MeshStandardMaterial({ color: 0x1c232e, roughness: 0.78, metalness: 0.52 });
+            const bldgMatB = new THREE.MeshStandardMaterial({ color: 0x262e3a, roughness: 0.82, metalness: 0.45 });
+            const rebarMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.85 });
+            const fireMat = new THREE.MeshBasicMaterial({ color: 0xff5a00 });
+            const emberGlowMat = new THREE.MeshBasicMaterial({ color: 0xffae00 });
+            const winGlowMat = new THREE.MeshBasicMaterial({ color: 0xff7b29 });
+            const smokeMat = new THREE.MeshStandardMaterial({
+                color: 0x1e242d,
+                roughness: 0.95,
+                metalness: 0.05,
+                transparent: true,
+                opacity: 0.45
+            });
+
+            for (let i = 0; i < 36; i++) {
+                const angle = (i / 36) * Math.PI * 1.45 - Math.PI * 0.22;
+                const radius = 17 + rand() * 24;
+                const bx = Math.cos(angle) * radius;
+                const bz = -Math.abs(Math.sin(angle) * radius) - 6.5;
+
+                const w = 2.6 + rand() * 3.5;
+                const d = 2.6 + rand() * 3.5;
+                const h = 6.0 + rand() * 17.5;
+
+                const bldg = new THREE.Mesh(
+                    new THREE.BoxGeometry(w, h, d),
+                    i % 2 === 0 ? bldgMatA : bldgMatB
+                );
+                bldg.position.set(bx, h / 2, bz);
+                bldg.rotation.z = (rand() - 0.5) * 0.16;
+                bldg.rotation.x = (rand() - 0.5) * 0.14;
+                bldg.castShadow = true;
+                bldg.receiveShadow = true;
+                cityGroup.add(bldg);
+
+                // Sheared / broken upper slab & exposed steel rebar
+                const brokenSlab = new THREE.Mesh(
+                    new THREE.BoxGeometry(w * 0.72, 1.4 + rand() * 1.6, d * 0.65),
+                    bldgMatB
+                );
+                brokenSlab.position.set(bx + (rand() - 0.5) * 0.9, h + 0.35, bz + (rand() - 0.5) * 0.9);
+                brokenSlab.rotation.set((rand() - 0.5) * 0.45, rand() * 1.2, (rand() - 0.5) * 0.55);
+                cityGroup.add(brokenSlab);
+
+                for (let rb = 0; rb < 2; rb++) {
+                    const rebar = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.22, 2.6 + rand() * 2.0, 0.22),
+                        rebarMat
+                    );
+                    rebar.position.set(bx + (rb - 0.5) * w * 0.6, h + 1.1, bz);
+                    rebar.rotation.z = (rb - 0.5) * 0.38;
+                    cityGroup.add(rebar);
+                }
+
+                // Glowing fire / lit windows / rising smoke plumes on burning buildings
+                if (i % 2 === 0) {
+                    const litWin = new THREE.Mesh(
+                        new THREE.BoxGeometry(w * 0.55, 0.55, 0.15),
+                        winGlowMat
+                    );
+                    litWin.position.set(bx, h * 0.45 + rand() * 2.5, bz + d * 0.51);
+                    cityGroup.add(litWin);
+
+                    const rubble = new THREE.Mesh(
+                        new THREE.DodecahedronGeometry(0.95 + rand() * 1.1, 0),
+                        bldgMatB
+                    );
+                    rubble.position.set(bx * 0.92, 0.55, bz * 0.92 + 2.5);
+                    cityGroup.add(rubble);
+
+                    const flame = new THREE.Mesh(
+                        new THREE.ConeGeometry(0.5 + rand() * 0.45, 1.6 + rand() * 1.3, 6),
+                        i % 4 === 0 ? fireMat : emberGlowMat
+                    );
+                    flame.position.set(bx * 0.92 + 0.35, 0.95, bz * 0.92 + 2.2);
+                    cityGroup.add(flame);
+                    fireMeshes.push(flame);
+
+                    const smokePuff = new THREE.Mesh(
+                        new THREE.DodecahedronGeometry(1.5 + rand() * 1.4, 1),
+                        smokeMat
+                    );
+                    smokePuff.position.set(bx, h + 3.5 + rand() * 4.5, bz);
+                    smokePuff.scale.set(1.2, 0.85, 1.2);
+                    cityGroup.add(smokePuff);
+                    smokeMeshes.push({ mesh: smokePuff, baseY: h + 2.5, phase: rand() * Math.PI * 2 });
+                }
+            }
+
+            // Ash & ember particles drifting in the burning coastal air
+            const ashCount = 260;
+            const ashGeo = new THREE.BufferGeometry();
+            const ashPos = new Float32Array(ashCount * 3);
+            for (let i = 0; i < ashCount; i++) {
+                ashPos[i * 3] = (rand() - 0.5) * 60;
+                ashPos[i * 3 + 1] = 0.5 + rand() * 24;
+                ashPos[i * 3 + 2] = -25 + rand() * 45;
+            }
+            ashGeo.setAttribute('position', new THREE.BufferAttribute(ashPos, 3));
+            ashPoints = new THREE.Points(
+                ashGeo,
+                new THREE.PointsMaterial({
+                    color: 0xff8833,
+                    size: 0.24,
+                    transparent: true,
+                    opacity: 0.75
+                })
+            );
+            cityGroup.add(ashPoints);
+        }
+
+        function buildBeachPeople() {
+            if (!peopleGroup) return;
+            while (peopleGroup.children.length > 0) {
+                peopleGroup.remove(peopleGroup.children[0]);
+            }
+            peopleActors = [];
+
+            const jacketColors = [0xe2e8f0, 0xf97316, 0x38bdf8, 0xfacc15, 0xf43f5e, 0xa3e635];
+            const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+            const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.65 });
+            const flareMat = new THREE.MeshBasicMaterial({ color: 0xff5500 });
+            const lightBeamMat = new THREE.MeshBasicMaterial({ color: 0x00f3ff });
+
+            let seed = 777;
+            const rand = () => {
+                seed = (seed * 1664525 + 1013904223) % 4294967296;
+                return seed / 4294967296;
+            };
+
+            // 26 visible stylized humans along the beach shoreline, wet sand, and seawall vantage points
+            for (let p = 0; p < 26; p++) {
+                const person = new THREE.Group();
+                const onSeawall = p < 8;
+                const px = onSeawall ? (-16 + (p / 7) * 32) : (-22 + rand() * 44);
+                const pz = onSeawall ? 20.6 : (10.5 + rand() * 8.5);
+                const py = onSeawall ? 1.05 : 0.0;
+
+                person.position.set(px, py, pz);
+
+                const jMat = new THREE.MeshStandardMaterial({
+                    color: jacketColors[p % jacketColors.length],
+                    roughness: 0.65,
+                    metalness: 0.1
+                });
+
+                const torso = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.14), jMat);
+                torso.position.y = 0.48;
+                torso.castShadow = true;
+                person.add(torso);
+
+                const head = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.15), skinMat);
+                head.position.y = 0.74;
+                head.castShadow = true;
+                person.add(head);
+
+                const legL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.32, 0.1), pantsMat);
+                legL.position.set(-0.06, 0.16, 0);
+                person.add(legL);
+
+                const legR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.32, 0.1), pantsMat);
+                legR.position.set(0.06, 0.16, 0);
+                person.add(legR);
+
+                const armL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.07), jMat);
+                armL.position.set(-0.16, 0.5, 0);
+                person.add(armL);
+
+                const armR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.07), jMat);
+                armR.position.set(0.16, 0.5, 0);
+                person.add(armR);
+
+                // Every 5th person holds a glowing flare or cyan rescue beacon
+                if (p % 5 === 0) {
+                    const beacon = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.055, 8, 8),
+                        p % 10 === 0 ? flareMat : lightBeamMat
+                    );
+                    beacon.position.set(0.22, 0.64, 0.08);
+                    person.add(beacon);
+                }
+
+                peopleGroup.add(person);
+                peopleActors.push({
+                    group: person,
+                    legL,
+                    legR,
+                    armL,
+                    armR,
+                    baseX: px,
+                    phase: rand() * Math.PI * 2,
+                    evacuating: !onSeawall && (p % 3 === 0)
+                });
+            }
+
+            peopleGroup.visible = state.peopleVisible && state.cityVisible && !state.arActive;
+        }
+
+        function attachPointerControls(canvasEl) {
+            if (!canvasEl) return;
+            canvasEl.addEventListener('pointerdown', (e) => {
+                isDragging = true;
+                prevPointerX = e.clientX;
+                prevPointerY = e.clientY;
+            });
+            window.addEventListener('pointerup', () => {
+                isDragging = false;
+            });
+            window.addEventListener('pointermove', (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - prevPointerX;
+                const dy = e.clientY - prevPointerY;
+                prevPointerX = e.clientX;
+                prevPointerY = e.clientY;
+                orbitYaw -= dx * 0.0075;
+                orbitPitch += dy * 0.0065;
+                updateCameraOrbit();
+            });
+            canvasEl.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                orbitDist = Math.max(7.5, Math.min(45, orbitDist + e.deltaY * 0.012));
+                updateCameraOrbit();
+            }, { passive: false });
+        }
+
+        function buildRuinedCity() {
+            if (!cityGroup) return;
+            while (cityGroup.children.length > 0) {
+                cityGroup.remove(cityGroup.children[0]);
+            }
+            fireMeshes = [];
+
+            // Shattered tarmac / ground
+            const ground = new THREE.Mesh(
+                new THREE.CircleGeometry(75, 48),
+                new THREE.MeshStandardMaterial({ color: 0x161920, roughness: 0.9, metalness: 0.25 })
+            );
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            cityGroup.add(ground);
+
+            // Cracked grid lines on ground
+            const grid = new THREE.GridHelper(90, 24, 0x2a3441, 0x1c222b);
+            grid.position.y = 0.02;
+            cityGroup.add(grid);
+
+            const bldgMatA = new THREE.MeshStandardMaterial({ color: 0x1e2530, roughness: 0.82, metalness: 0.45 });
+            const bldgMatB = new THREE.MeshStandardMaterial({ color: 0x272d38, roughness: 0.85, metalness: 0.4 });
+            const rebarMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6, metalness: 0.7 });
+            const fireMat = new THREE.MeshBasicMaterial({ color: 0xff5a00 });
+            const emberGlowMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+
+            // Deterministic pseudo-random helper so city layout is rich and balanced
+            let seed = 42;
+            const rand = () => {
+                seed = (seed * 1664525 + 1013904223) % 4294967296;
+                return seed / 4294967296;
+            };
+
+            // Ring of destroyed skyscrapers & tilted broken beams
+            for (let i = 0; i < 34; i++) {
+                const angle = (i / 34) * Math.PI * 2 + (rand() - 0.5) * 0.14;
+                const radius = 16 + rand() * 24;
+                const bx = Math.cos(angle) * radius;
+                const bz = Math.sin(angle) * radius;
+
+                const w = 2.6 + rand() * 3.4;
+                const d = 2.6 + rand() * 3.4;
+                const h = 5.5 + rand() * 16.5;
+
+                const bldg = new THREE.Mesh(
+                    new THREE.BoxGeometry(w, h, d),
+                    i % 2 === 0 ? bldgMatA : bldgMatB
+                );
+                bldg.position.set(bx, h / 2, bz);
+                // Slight battle tilt on ruined towers
+                bldg.rotation.z = (rand() - 0.5) * 0.14;
+                bldg.rotation.x = (rand() - 0.5) * 0.12;
+                bldg.castShadow = true;
+                bldg.receiveShadow = true;
+                cityGroup.add(bldg);
+
+                // Exposed structural beam sticking out from top
+                const beam = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.32, 2.8 + rand() * 2.2, 0.32),
+                    rebarMat
+                );
+                beam.position.set(bx + (rand() - 0.5) * 1.2, h + 0.8, bz + (rand() - 0.5) * 1.2);
+                beam.rotation.set((rand() - 0.5) * 0.7, rand() * Math.PI, (rand() - 0.5) * 0.7);
+                cityGroup.add(beam);
+
+                // Glowing fire / wreckage clusters near base
+                if (i % 2 === 0) {
+                    const rubble = new THREE.Mesh(
+                        new THREE.DodecahedronGeometry(0.9 + rand() * 1.1, 0),
+                        bldgMatB
+                    );
+                    rubble.position.set(bx * 0.88, 0.5, bz * 0.88);
+                    cityGroup.add(rubble);
+
+                    const flame = new THREE.Mesh(
+                        new THREE.ConeGeometry(0.45 + rand() * 0.45, 1.4 + rand() * 1.2, 6),
+                        i % 4 === 0 ? fireMat : emberGlowMat
+                    );
+                    flame.position.set(bx * 0.88 + 0.4, 0.8, bz * 0.88 - 0.3);
+                    cityGroup.add(flame);
+                    fireMeshes.push(flame);
+                }
+            }
+
+            // Ash & ember particles drifting in the ruined city air
+            const ashCount = 240;
+            const ashGeo = new THREE.BufferGeometry();
+            const ashPos = new Float32Array(ashCount * 3);
+            for (let i = 0; i < ashCount; i++) {
+                ashPos[i * 3] = (rand() - 0.5) * 52;
+                ashPos[i * 3 + 1] = 0.5 + rand() * 22;
+                ashPos[i * 3 + 2] = (rand() - 0.5) * 52;
+            }
+            ashGeo.setAttribute('position', new THREE.BufferAttribute(ashPos, 3));
+            ashPoints = new THREE.Points(
+                ashGeo,
+                new THREE.PointsMaterial({
+                    color: 0xff8833,
+                    size: 0.22,
+                    transparent: true,
+                    opacity: 0.72
+                })
+            );
+            cityGroup.add(ashPoints);
+        }
+
+        function buildJaegerArm(side, weaponId, armorMat, secondaryMat, darkMat, chromeMat, accentMat) {
+            const sign = side === 'left' ? 1 : -1;
+            const arm = new THREE.Group();
+
+            // Heavy shoulder pauldron + trim + antenna/fin
+            const pauldron = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.35, 1.55), armorMat);
+            pauldron.position.set(sign * 0.25, 0.1, 0);
+            pauldron.rotation.z = -sign * 0.16;
+            pauldron.castShadow = true;
+            arm.add(pauldron);
+
+            const pauldronTrim = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.24, 1.62), secondaryMat);
+            pauldronTrim.position.set(sign * 0.28, 0.55, 0);
+            pauldronTrim.rotation.z = -sign * 0.16;
+            arm.add(pauldronTrim);
+
+            const shoulderFin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.95, 0.7), accentMat);
+            shoulderFin.position.set(sign * 0.82, 0.85, -0.1);
+            shoulderFin.rotation.z = -sign * 0.35;
+            arm.add(shoulderFin);
+
+            // Upper arm + hydraulic piston
+            const upper = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.45, 0.78), darkMat);
+            upper.position.set(sign * 0.25, -1.1, 0);
+            upper.castShadow = true;
+            arm.add(upper);
+
+            const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.25, 8), chromeMat);
+            piston.position.set(sign * 0.25, -1.05, 0.45);
+            arm.add(piston);
+
+            // Elbow joint
+            const elbow = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.9, 12), secondaryMat);
+            elbow.rotation.z = Math.PI / 2;
+            elbow.position.set(sign * 0.25, -1.9, 0);
+            arm.add(elbow);
+
+            // Forearm housing
+            const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.45, 0.98), armorMat);
+            forearm.position.set(sign * 0.25, -2.75, 0.12);
+            forearm.castShadow = true;
+            arm.add(forearm);
+
+            // Modular Weapon / Limb Attachment
+            const weaponGroup = new THREE.Group();
+            weaponGroup.position.set(sign * 0.25, -3.55, 0.25);
+
+            if (weaponId === 'plasma') {
+                // Twin-barrel plasma cannon
+                [-0.22, 0.22].forEach(bx => {
+                    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 2.1, 12), darkMat);
+                    barrel.rotation.x = Math.PI / 2;
+                    barrel.position.set(bx, 0, 0.85);
+                    weaponGroup.add(barrel);
+                });
+                const coreGlow = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.35, 0.9), accentMat);
+                coreGlow.position.set(0, 0.12, 0.55);
+                weaponGroup.add(coreGlow);
+            } else if (weaponId === 'sword') {
+                // Serrated chain sword blade
+                const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.45, 0.8), darkMat);
+                weaponGroup.add(hilt);
+                const blade = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.48, 3.2), chromeMat);
+                blade.position.set(0, 0, 1.85);
+                weaponGroup.add(blade);
+                const edge = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 3.1), accentMat);
+                edge.position.set(0, 0.24, 1.85);
+                weaponGroup.add(edge);
+            } else if (weaponId === 'gauntlet' || weaponId === 'knuckle') {
+                // Heavy armored fist / hydro-thermal knuckle
+                const fist = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.0, 1.15), secondaryMat);
+                fist.position.set(0, 0, 0.35);
+                weaponGroup.add(fist);
+                for (let k = -1; k <= 1; k++) {
+                    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.55, 6), accentMat);
+                    spike.rotation.x = Math.PI / 2;
+                    spike.position.set(k * 0.32, 0.12, 0.92);
+                    weaponGroup.add(spike);
+                }
+            } else if (weaponId === 'gatling' || weaponId === 'lance') {
+                // Twin Blades / Lance module
+                [-0.22, 0.22].forEach(bx => {
+                    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 2.75), chromeMat);
+                    blade.position.set(bx, 0, 1.55);
+                    weaponGroup.add(blade);
+                    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.09, 2.65), accentMat);
+                    edge.position.set(bx, 0.18, 1.55);
+                    weaponGroup.add(edge);
+                });
+                const guard = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.42, 0.55), darkMat);
+                guard.position.set(0, 0, 0.25);
+                weaponGroup.add(guard);
+            } else if (weaponId === 'cannon') {
+                // Heavy Siege Cannon module
+                const breech = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.72, 1.25), secondaryMat);
+                breech.position.set(0, 0, 0.45);
+                weaponGroup.add(breech);
+                const heavyBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 2.35, 12), darkMat);
+                heavyBarrel.rotation.x = Math.PI / 2;
+                heavyBarrel.position.set(0, 0, 1.75);
+                weaponGroup.add(heavyBarrel);
+                const muzzleGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.25, 12), accentMat);
+                muzzleGlow.rotation.x = Math.PI / 2;
+                muzzleGlow.position.set(0, 0, 2.95);
+                weaponGroup.add(muzzleGlow);
+            }
+
+            arm.add(weaponGroup);
+            return arm;
+        }
+
+        function rebuildJaeger() {
+            if (!jaegerGroup) return;
+            while (jaegerGroup.children.length > 0) {
+                jaegerGroup.remove(jaegerGroup.children[0]);
+            }
+
+            const c = getChassisById(state.chassisId);
+            const p1 = getPilotById(state.pilot1);
+            const p2 = getPilotById(state.pilot2);
+
+            const armorMat = new THREE.MeshStandardMaterial({ color: c.color, roughness: 0.34, metalness: 0.82 });
+            const armor2Mat = new THREE.MeshStandardMaterial({ color: c.armor2, roughness: 0.42, metalness: 0.78 });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x11161f, roughness: 0.48, metalness: 0.88 });
+            const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.18, metalness: 0.95 });
+            const visorMat = new THREE.MeshStandardMaterial({ color: c.visor, emissive: c.visor, emissiveIntensity: 1.4 });
+            const coreMat = new THREE.MeshStandardMaterial({ color: c.core, emissive: c.core, emissiveIntensity: 1.7 });
+
+            const root = new THREE.Group();
+            root.scale.set(c.wScale, c.hScale, c.wScale);
+
+            // --- LEGS CHASSIS ---
+            const legsGroup = new THREE.Group();
+            const pelvis = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.0, 1.6), darkMat);
+            pelvis.position.y = 4.2;
+            pelvis.castShadow = true;
+            legsGroup.add(pelvis);
+
+            // Front & side armor skirts
+            [-0.65, 0.65].forEach(sx => {
+                const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.75, 0.24), armorMat);
+                skirt.position.set(sx, 3.8, 0.86);
+                skirt.rotation.x = -0.18;
+                legsGroup.add(skirt);
+            });
+
+            const legSideGroups = [];
+            [-0.95, 0.95].forEach(lx => {
+                const leg = new THREE.Group();
+                leg.position.set(lx, 3.9, 0);
+
+                const thighW = state.legs === 'strider' || state.legs === 'crusher' ? 1.12 : 0.84;
+                const shinW = state.legs === 'strider' || state.legs === 'crusher' ? 1.28 : 0.94;
+
+                const thigh = new THREE.Mesh(new THREE.BoxGeometry(thighW, 1.85, thighW * 1.15), armorMat);
+                thigh.position.y = -0.9;
+                thigh.castShadow = true;
+                leg.add(thigh);
+
+                // Hydraulic piston along thigh
+                const hydro = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.3, 10), chromeMat);
+                hydro.position.set(lx > 0 ? thighW * 0.56 : -thighW * 0.56, -1.05, 0.25);
+                leg.add(hydro);
+
+                // Knee joint
+                const knee = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, thighW + 0.22, 14), darkMat);
+                knee.rotation.z = Math.PI / 2;
+                knee.position.y = -1.85;
+                leg.add(knee);
+
+                const kneeLight = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 0.22), visorMat);
+                kneeLight.position.set(lx > 0 ? thighW * 0.56 : -thighW * 0.56, -1.85, 0);
+                leg.add(kneeLight);
+
+                const shin = new THREE.Mesh(new THREE.BoxGeometry(shinW, 1.9, shinW * 1.2), armor2Mat);
+                shin.position.y = -2.8;
+                shin.castShadow = true;
+                leg.add(shin);
+
+                // Leg variant details
+                if (state.legs === 'jumpjet') {
+                    const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 1.2, 12), darkMat);
+                    jet.position.set(lx > 0 ? 0.62 : -0.62, -2.5, -0.35);
+                    jet.rotation.x = 0.22;
+                    leg.add(jet);
+                    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.85, 10), visorMat);
+                    flame.position.set(lx > 0 ? 0.62 : -0.62, -3.25, -0.52);
+                    flame.rotation.x = Math.PI + 0.22;
+                    leg.add(flame);
+                } else if (state.legs === 'crusher') {
+                    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.42, 1.1, 0.32), armorMat);
+                    plate.position.set(0, -2.2, 0.68);
+                    leg.add(plate);
+                }
+
+                const foot = new THREE.Mesh(new THREE.BoxGeometry(shinW * 1.15, 0.55, 1.7), darkMat);
+                foot.position.set(0, -3.75, 0.22);
+                foot.castShadow = true;
+                leg.add(foot);
+
+                legsGroup.add(leg);
+                legSideGroups.push(leg);
+            });
+            root.add(legsGroup);
+
+            // --- TORSO + REACTOR + BACKPACK THRUSTERS + HEAD ---
+            const torsoGroup = new THREE.Group();
+            torsoGroup.position.y = 4.7;
+
+            const waist = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.18, 0.95, 14), darkMat);
+            waist.position.y = 0.45;
+            torsoGroup.add(waist);
+
+            const chest = new THREE.Mesh(new THREE.BoxGeometry(3.05, 2.15, 1.85), armorMat);
+            chest.position.y = 1.85;
+            chest.castShadow = true;
+            torsoGroup.add(chest);
+
+            const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.45, 0.32), armor2Mat);
+            chestPlate.position.set(0, 1.85, 0.95);
+            torsoGroup.add(chestPlate);
+
+            // Glowing turbine reactor core
+            const coreRing = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.13, 12, 24), darkMat);
+            coreRing.position.set(0, 1.9, 1.12);
+            torsoGroup.add(coreRing);
+
+            const coreDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.2, 20), coreMat);
+            coreDisc.rotation.x = Math.PI / 2;
+            coreDisc.position.set(0, 1.9, 1.13);
+            torsoGroup.add(coreDisc);
+
+            // Backpack thrusters & cooling vents
+            [-0.75, 0.75].forEach(bx => {
+                const pack = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.55, 0.65), armor2Mat);
+                pack.position.set(bx, 2.0, -1.2);
+                pack.castShadow = true;
+                torsoGroup.add(pack);
+
+                const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.42, 12), chromeMat);
+                nozzle.position.set(bx, 1.4, -1.48);
+                nozzle.rotation.x = Math.PI / 2 - 0.18;
+                torsoGroup.add(nozzle);
+
+                const plume = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.8, 10), visorMat);
+                plume.position.set(bx, 1.32, -1.85);
+                plume.rotation.x = -Math.PI / 2 - 0.18;
+                torsoGroup.add(plume);
+            });
+
+            // Head / Conn-Pod with Pilot 1 & Pilot 2 neural beacons
+            const headGroup = new THREE.Group();
+            headGroup.position.set(0, 3.25, 0.12);
+
+            const helmet = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.92, 1.18), armorMat);
+            helmet.castShadow = true;
+            headGroup.add(helmet);
+
+            const visor = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.24, 0.14), visorMat);
+            visor.position.set(0, 0.06, 0.56);
+            headGroup.add(visor);
+
+            // Pilot 1 (left) & Pilot 2 (right) neural indicators
+            const p1Node = new THREE.Mesh(
+                new THREE.SphereGeometry(0.16, 12, 12),
+                new THREE.MeshStandardMaterial({ color: p1.color, emissive: p1.color, emissiveIntensity: 1.5 })
+            );
+            p1Node.position.set(-0.24, 0.34, 0.48);
+            headGroup.add(p1Node);
+
+            const p2Node = new THREE.Mesh(
+                new THREE.SphereGeometry(0.16, 12, 12),
+                new THREE.MeshStandardMaterial({ color: p2.color, emissive: p2.color, emissiveIntensity: 1.5 })
+            );
+            p2Node.position.set(0.24, 0.34, 0.48);
+            headGroup.add(p2Node);
+
+            // Twin head antennas
+            [-0.42, 0.42].forEach(ax => {
+                const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.9, 6), chromeMat);
+                ant.position.set(ax, 0.85, -0.2);
+                ant.rotation.z = ax > 0 ? -0.18 : 0.18;
+                headGroup.add(ant);
+            });
+
+            torsoGroup.add(headGroup);
+
+            // Left & Right Arms
+            const leftArm = buildJaegerArm('left', state.leftArm, armorMat, armor2Mat, darkMat, chromeMat, visorMat);
+            leftArm.position.set(1.82, 2.5, 0);
+            torsoGroup.add(leftArm);
+
+            const rightArm = buildJaegerArm('right', state.rightArm, armorMat, armor2Mat, darkMat, chromeMat, coreMat);
+            rightArm.position.set(-1.82, 2.5, 0);
+            torsoGroup.add(rightArm);
+
+            root.add(torsoGroup);
+            jaegerGroup.add(root);
+
+            jaegerRefs = {
+                root,
+                torso: torsoGroup,
+                head: headGroup,
+                leftArm,
+                rightArm,
+                legs: legSideGroups
+            };
+        }
+
+        function rebuildKaiju(index) {
+            if (!kaijuGroup) return;
+            while (kaijuGroup.children.length > 0) {
+                kaijuGroup.remove(kaijuGroup.children[0]);
+            }
+
+            const k = KAIJU_LIST[index] || KAIJU_LIST[0];
+
+            const hideMat = new THREE.MeshStandardMaterial({ color: k.bodyColor, roughness: 0.68, metalness: 0.25 });
+            const bellyMat = new THREE.MeshStandardMaterial({ color: k.bellyColor, roughness: 0.74, metalness: 0.2 });
+            const hornMat = new THREE.MeshStandardMaterial({ color: k.hornColor, roughness: 0.28, metalness: 0.65 });
+            const glowMat = new THREE.MeshStandardMaterial({ color: k.glowColor, emissive: k.glowColor, emissiveIntensity: 1.9 });
+            const fangMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.35 });
+
+            // Helper for multi-segment articulated/swept tails
+            function addSegmentedTail(parent, segments, baseRadius, zStart, yStart, xOffset, yawAngle, hasBarb) {
+                let curX = xOffset;
+                let curY = yStart;
+                let curZ = zStart;
+                for (let s = 0; s < segments; s++) {
+                    const t = s / Math.max(1, segments - 1);
+                    const r1 = baseRadius * (1 - t * 0.68);
+                    const r2 = baseRadius * (1 - Math.min(0.92, (t + 0.16) * 0.72));
+                    const segLen = 1.45 - t * 0.32;
+                    const seg = new THREE.Mesh(
+                        new THREE.CylinderGeometry(r2, r1, segLen, 6),
+                        s % 2 === 0 ? bellyMat : hideMat
+                    );
+                    const curveYaw = yawAngle + Math.sin(t * Math.PI * 1.1) * 0.28;
+                    const curvePitch = -Math.PI / 2 - 0.14 + t * 0.22;
+                    curZ -= Math.cos(curveYaw) * segLen * 0.92;
+                    curX -= Math.sin(curveYaw) * segLen * 0.92;
+                    curY += Math.sin(t * Math.PI) * 0.22 - t * 0.15;
+                    seg.position.set(curX, curY, curZ);
+                    seg.rotation.set(curvePitch, 0, curveYaw);
+                    seg.castShadow = true;
+                    parent.add(seg);
+
+                    // Dorsal tail spike
+                    if (s < segments - 1) {
+                        const tSpike = new THREE.Mesh(new THREE.ConeGeometry(r1 * 0.42, 0.75 * (1 - t * 0.4), 5), hornMat);
+                        tSpike.position.set(curX, curY + r1 + 0.25, curZ);
+                        tSpike.rotation.x = -0.5;
+                        parent.add(tSpike);
+                    }
+
+                    if (hasBarb && s === segments - 1) {
+                        const barbLeft = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.25, 4), hornMat);
+                        barbLeft.position.set(curX - 0.35, curY, curZ - 0.55);
+                        barbLeft.rotation.set(-Math.PI / 2, 0, 0.65);
+                        parent.add(barbLeft);
+
+                        const barbRight = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.25, 4), hornMat);
+                        barbRight.position.set(curX + 0.35, curY, curZ - 0.55);
+                        barbRight.rotation.set(-Math.PI / 2, 0, -0.65);
+                        parent.add(barbRight);
+                    }
+                }
+            }
+
+            // Helper for sharp multi-taloned limbs
+            function addClawedLimb(parent, x, y, z, scaleXZ, lengthY, tiltZ, tiltX, clawCount) {
+                const limb = new THREE.Group();
+                limb.position.set(x, y, z);
+                limb.rotation.set(tiltX, 0, tiltZ);
+
+                const upper = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.38 * scaleXZ, 0.52 * scaleXZ, lengthY * 0.52, 6),
+                    hideMat
+                );
+                upper.position.y = -lengthY * 0.25;
+                upper.castShadow = true;
+                limb.add(upper);
+
+                const jointSpike = new THREE.Mesh(new THREE.ConeGeometry(0.22 * scaleXZ, 0.85 * scaleXZ, 4), hornMat);
+                jointSpike.position.set(tiltZ >= 0 ? 0.32 * scaleXZ : -0.32 * scaleXZ, -lengthY * 0.45, 0.2);
+                jointSpike.rotation.z = tiltZ >= 0 ? -0.7 : 0.7;
+                limb.add(jointSpike);
+
+                const lower = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.26 * scaleXZ, 0.42 * scaleXZ, lengthY * 0.52, 6),
+                    bellyMat
+                );
+                lower.position.set(0, -lengthY * 0.72, 0.16);
+                lower.rotation.x = 0.22;
+                lower.castShadow = true;
+                limb.add(lower);
+
+                for (let c = 0; c < clawCount; c++) {
+                    const spread = clawCount === 1 ? 0 : ((c / (clawCount - 1)) - 0.5) * 0.65;
+                    const claw = new THREE.Mesh(new THREE.ConeGeometry(0.13 * scaleXZ, 1.15 * scaleXZ, 4), fangMat);
+                    claw.position.set(spread * 0.75, -lengthY * 1.02, 0.45);
+                    claw.rotation.x = 0.55;
+                    claw.rotation.z = -spread * 0.5;
+                    limb.add(claw);
+                }
+
+                parent.add(limb);
+                return limb;
+            }
+
+            const root = new THREE.Group();
+            root.scale.setScalar(k.scale * 0.86);
+
+            const torso = new THREE.Group();
+            const head = new THREE.Group();
+            const arms = [];
+            const legMeshes = [];
+
+            if (k.id === 0) {
+                // 0: KNIFEHEAD — Lean hunched reptilian body, long forward razor head-blade, slashing claws, whip tail
+                torso.position.set(0, 4.1, 0.2);
+                const ribCage = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.2, 3.2), hideMat);
+                ribCage.rotation.x = 0.28;
+                ribCage.castShadow = true;
+                torso.add(ribCage);
+
+                const pelvis = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.4, 1.8), bellyMat);
+                pelvis.position.set(0, -0.7, -1.35);
+                pelvis.rotation.x = -0.25;
+                torso.add(pelvis);
+
+                for (let s = 0; s < 6; s++) {
+                    const sp = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.45, 4), glowMat);
+                    sp.position.set(0, 1.35 - s * 0.26, 0.9 - s * 0.58);
+                    sp.rotation.x = -0.65;
+                    torso.add(sp);
+                }
+
+                head.position.set(0, 1.15, 1.85);
+                const snout = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.2, 5), hideMat);
+                snout.rotation.x = Math.PI / 2;
+                snout.position.set(0, 0, 0.7);
+                head.add(snout);
+
+                // Iconic forward scythe / knifehead blade
+                const knifeBlade = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.65, 3.6), hornMat);
+                knifeBlade.position.set(0, 0.42, 2.1);
+                knifeBlade.rotation.x = 0.14;
+                head.add(knifeBlade);
+
+                [-0.42, 0.42].forEach(ex => {
+                    const eye = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), glowMat);
+                    eye.position.set(ex, 0.18, 0.65);
+                    head.add(eye);
+                });
+                torso.add(head);
+
+                arms.push(addClawedLimb(torso, 1.55, 0.2, 0.85, 0.95, 2.3, 0.28, -0.35, 3));
+                arms.push(addClawedLimb(torso, -1.55, 0.2, 0.85, 0.95, 2.3, -0.28, -0.35, 3));
+                legMeshes.push(addClawedLimb(root, 1.05, 2.5, -0.75, 1.05, 2.5, 0.08, -0.15, 3));
+                legMeshes.push(addClawedLimb(root, -1.05, 2.5, -0.75, 1.05, 2.5, -0.08, -0.15, 3));
+                addSegmentedTail(torso, 6, 0.52, -1.9, -0.75, 0, 0, false);
+            } else if (k.id === 1) {
+                // 1: LEATHERBACK — Wide gorilla-like hunched shoulders, heavy armored back plates, thick knuckles, EMP crest
+                torso.position.set(0, 4.0, 0.35);
+                const chestBlock = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.5, 2.4), hideMat);
+                chestBlock.rotation.x = 0.32;
+                chestBlock.castShadow = true;
+                torso.add(chestBlock);
+
+                // Heavy dorsal EMP carapace plates
+                for (let p = 0; p < 3; p++) {
+                    const plate = new THREE.Mesh(new THREE.BoxGeometry(2.6 - p * 0.3, 0.55, 1.35), bellyMat);
+                    plate.position.set(0, 1.45 - p * 0.22, 0.35 - p * 0.85);
+                    plate.rotation.x = -0.35 - p * 0.15;
+                    torso.add(plate);
+                }
+                const empCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), glowMat);
+                empCore.position.set(0, 1.75, 0.1);
+                torso.add(empCore);
+
+                head.position.set(0, 0.55, 1.75);
+                const brow = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.85, 1.4), hideMat);
+                head.add(brow);
+                const crest = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.45, 4), hornMat);
+                crest.position.set(0, 0.85, 0.15);
+                crest.rotation.x = 0.55;
+                head.add(crest);
+                [-0.48, 0.48].forEach(ex => {
+                    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.16), glowMat);
+                    eye.position.set(ex, 0.05, 0.72);
+                    head.add(eye);
+                });
+                torso.add(head);
+
+                // Massive gorilla arms & thick knuckles
+                [-2.25, 2.25].forEach((ax, idx) => {
+                    const arm = new THREE.Group();
+                    arm.position.set(ax, 0.3, 0.65);
+                    arm.rotation.z = idx === 0 ? -0.22 : 0.22;
+                    const bulk = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.5, 1.25), hideMat);
+                    bulk.position.y = -1.1;
+                    bulk.castShadow = true;
+                    arm.add(bulk);
+                    const knuckle = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.95, 1.35), bellyMat);
+                    knuckle.position.set(0, -2.5, 0.25);
+                    arm.add(knuckle);
+                    torso.add(arm);
+                    arms.push(arm);
+                });
+
+                legMeshes.push(addClawedLimb(root, 1.25, 2.4, -0.45, 1.25, 2.4, 0.1, 0, 3));
+                legMeshes.push(addClawedLimb(root, -1.25, 2.4, -0.45, 1.25, 2.4, -0.1, 0, 3));
+                addSegmentedTail(torso, 3, 0.38, -1.1, -0.8, 0, 0, false);
+            } else if (k.id === 2) {
+                // 2: OTACHI — Winged wyvern/dragon Kaiju with broad swept wings, horned head, venomous barbed tail
+                torso.position.set(0, 4.3, 0.1);
+                const wyvernBody = new THREE.Mesh(new THREE.ConeGeometry(1.55, 3.8, 6), hideMat);
+                wyvernBody.rotation.x = Math.PI / 2 - 0.22;
+                wyvernBody.castShadow = true;
+                torso.add(wyvernBody);
+
+                // Broad swept angular wings
+                [-1, 1].forEach(side => {
+                    const wingGroup = new THREE.Group();
+                    wingGroup.position.set(side * 1.15, 0.95, 0.35);
+
+                    const spar = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.24, 0.32), hornMat);
+                    spar.position.set(side * 2.15, 0.45, -0.35);
+                    spar.rotation.z = side * 0.24;
+                    spar.rotation.y = -side * 0.28;
+                    wingGroup.add(spar);
+
+                    const membrane = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.08, 1.85), bellyMat);
+                    membrane.position.set(side * 2.05, -0.15, -0.95);
+                    membrane.rotation.z = side * 0.16;
+                    membrane.rotation.y = -side * 0.32;
+                    membrane.rotation.x = 0.25;
+                    wingGroup.add(membrane);
+
+                    const wingTipClaw = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.1, 4), fangMat);
+                    wingTipClaw.position.set(side * 4.35, 0.95, -0.85);
+                    wingTipClaw.rotation.z = -side * 0.85;
+                    wingGroup.add(wingTipClaw);
+
+                    torso.add(wingGroup);
+                });
+
+                head.position.set(0, 1.15, 2.05);
+                const drakeHead = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.3, 5), hideMat);
+                drakeHead.rotation.x = Math.PI / 2;
+                head.add(drakeHead);
+
+                [-0.55, 0.55].forEach(hx => {
+                    const crownHorn = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.6, 4), hornMat);
+                    crownHorn.position.set(hx, 0.65, -0.45);
+                    crownHorn.rotation.x = -0.85;
+                    crownHorn.rotation.z = -hx * 0.4;
+                    head.add(crownHorn);
+                });
+                [-0.38, 0.38].forEach(ex => {
+                    const eye = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), glowMat);
+                    eye.position.set(ex, 0.2, 0.55);
+                    head.add(eye);
+                });
+                torso.add(head);
+
+                arms.push(addClawedLimb(torso, 1.35, -0.1, 1.1, 0.8, 2.0, 0.3, -0.3, 3));
+                arms.push(addClawedLimb(torso, -1.35, -0.1, 1.1, 0.8, 2.0, -0.3, -0.3, 3));
+                legMeshes.push(addClawedLimb(root, 0.95, 2.5, -0.55, 0.95, 2.5, 0.08, -0.12, 3));
+                legMeshes.push(addClawedLimb(root, -0.95, 2.5, -0.55, 0.95, 2.5, -0.08, -0.12, 3));
+                addSegmentedTail(torso, 7, 0.48, -1.7, -0.35, 0, 0, true);
+            } else if (k.id === 3) {
+                // 3: SLATTEREN — Massive abyssal titan with crown of horns, heavy rib/shoulder armor, four limbs, sweeping tail
+                torso.position.set(0, 4.5, 0.2);
+                const abyssHull = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.7, 3.3), hideMat);
+                abyssHull.rotation.x = 0.2;
+                abyssHull.castShadow = true;
+                torso.add(abyssHull);
+
+                // Heavy armored shoulder & rib plates
+                [-1.75, 1.75].forEach(sx => {
+                    const shPlate = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.85, 2.2), bellyMat);
+                    shPlate.position.set(sx, 0.65, 0.2);
+                    shPlate.rotation.z = sx > 0 ? -0.25 : 0.25;
+                    torso.add(shPlate);
+                });
+
+                head.position.set(0, 1.15, 2.15);
+                const titanSkull = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.25, 2.2), hideMat);
+                head.add(titanSkull);
+                // Crown of sharp horns
+                for (let h = -2; h <= 2; h++) {
+                    const cHorn = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.55, 4), hornMat);
+                    cHorn.position.set(h * 0.36, 0.85, -0.2 - Math.abs(h) * 0.15);
+                    cHorn.rotation.x = -0.65;
+                    cHorn.rotation.z = -h * 0.16;
+                    head.add(cHorn);
+                }
+                [-0.55, 0.55].forEach(ex => {
+                    const eye = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), glowMat);
+                    eye.position.set(ex, 0.15, 1.05);
+                    head.add(eye);
+                });
+                torso.add(head);
+
+                // Four powerful limbs (2 front arms + 2 mid/rear heavy legs)
+                arms.push(addClawedLimb(torso, 2.15, 0.1, 1.15, 1.2, 2.5, 0.25, -0.25, 3));
+                arms.push(addClawedLimb(torso, -2.15, 0.1, 1.15, 1.2, 2.5, -0.25, -0.25, 3));
+                legMeshes.push(addClawedLimb(root, 1.45, 2.5, -0.35, 1.3, 2.5, 0.08, 0, 3));
+                legMeshes.push(addClawedLimb(root, -1.45, 2.5, -0.35, 1.3, 2.5, -0.08, 0, 3));
+                addSegmentedTail(torso, 7, 0.68, -1.65, -0.65, 0, 0.12, true);
+            } else if (k.id === 4) {
+                // 4: TRESPASSER — Towering bulky prehistoric apex beast with broad skull ridge, heavy spine plates, thick tail
+                torso.position.set(0, 4.2, 0.2);
+                const bulkBody = new THREE.Mesh(new THREE.BoxGeometry(3.1, 2.4, 2.8), hideMat);
+                bulkBody.castShadow = true;
+                torso.add(bulkBody);
+
+                for (let sp = 0; sp < 5; sp++) {
+                    const dorsal = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.25, 0.85), hornMat);
+                    dorsal.position.set(0, 1.45 - sp * 0.12, 0.85 - sp * 0.62);
+                    dorsal.rotation.x = -0.35;
+                    torso.add(dorsal);
+                }
+
+                head.position.set(0, 1.05, 1.85);
+                const skullShield = new THREE.Mesh(new THREE.BoxGeometry(1.95, 1.1, 1.85), bellyMat);
+                skullShield.rotation.x = 0.22;
+                head.add(skullShield);
+                const nasalHorn = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.25, 5), hornMat);
+                nasalHorn.position.set(0, 0.55, 0.85);
+                nasalHorn.rotation.x = 0.85;
+                head.add(nasalHorn);
+                [-0.6, 0.6].forEach(ex => {
+                    const eye = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), glowMat);
+                    eye.position.set(ex, 0.12, 0.88);
+                    head.add(eye);
+                });
+                torso.add(head);
+
+                arms.push(addClawedLimb(torso, 1.85, 0.15, 0.95, 1.1, 2.3, 0.25, -0.2, 3));
+                arms.push(addClawedLimb(torso, -1.85, 0.15, 0.95, 1.1, 2.3, -0.25, -0.2, 3));
+                legMeshes.push(addClawedLimb(root, 1.2, 2.5, -0.55, 1.2, 2.5, 0.08, 0, 3));
+                legMeshes.push(addClawedLimb(root, -1.2, 2.5, -0.55, 1.2, 2.5, -0.08, 0, 3));
+                addSegmentedTail(torso, 5, 0.62, -1.4, -0.7, 0, 0, false);
+            } else if (k.id === 5) {
+                // 5: MUTAVORE — Tall blade-armed terror with scythe forelimbs, narrow menacing head, dorsal fin spikes
+                torso.position.set(0, 4.4, 0.15);
+                const leanTorso = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.65, 2.9, 6), hideMat);
+                leanTorso.rotation.x = 0.25;
+                leanTorso.castShadow = true;
+                torso.add(leanTorso);
+
+                for (let f = 0; f < 5; f++) {
+                    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.65, 4), hornMat);
+                    fin.position.set(0, 1.5 - f * 0.28, 0.5 - f * 0.55);
+                    fin.rotation.x = -0.55;
+                    torso.add(fin);
+                }
+
+                head.position.set(0, 1.45, 1.55);
+                const narrowSkull = new THREE.Mesh(new THREE.ConeGeometry(0.68, 2.1, 4), hideMat);
+                narrowSkull.rotation.x = Math.PI / 2 + 0.15;
+                head.add(narrowSkull);
+                [-0.45, 0.45].forEach(hx => {
+                    const twinHorn = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.45, 4), hornMat);
+                    twinHorn.position.set(hx, 0.55, 0.35);
+                    twinHorn.rotation.x = 0.75;
+                    head.add(twinHorn);
+                });
+                [-0.35, 0.35].forEach(ex => {
+                    const eye = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), glowMat);
+                    eye.position.set(ex, 0.18, 0.55);
+                    head.add(eye);
+                });
+                torso.add(head);
+
+                // Long scythe-like forelimbs
+                [-1.75, 1.75].forEach((ax, idx) => {
+                    const bladeArm = new THREE.Group();
+                    bladeArm.position.set(ax, 0.45, 0.55);
+                    bladeArm.rotation.z = idx === 0 ? -0.25 : 0.25;
+
+                    const armShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 2.2, 6), hideMat);
+                    armShaft.position.y = -1.0;
+                    bladeArm.add(armShaft);
+
+                    const scytheBlade = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.8, 0.65), hornMat);
+                    scytheBlade.position.set(0, -2.5, 0.45);
+                    scytheBlade.rotation.x = 0.55;
+                    bladeArm.add(scytheBlade);
+
+                    torso.add(bladeArm);
+                    arms.push(bladeArm);
+                });
+
+                legMeshes.push(addClawedLimb(root, 1.0, 2.5, -0.5, 0.98, 2.5, 0.08, -0.1, 3));
+                legMeshes.push(addClawedLimb(root, -1.0, 2.5, -0.5, 0.98, 2.5, -0.08, -0.1, 3));
+                addSegmentedTail(torso, 5, 0.44, -1.4, -0.8, 0, 0, false);
+            } else if (k.id === 6) {
+                // 6: RAIJU — Sleek predator with split/fanged jaws, streamlined body, rudder tail, glowing bio-spines
+                torso.position.set(0, 4.1, 0.2);
+                const sleekHull = new THREE.Mesh(new THREE.ConeGeometry(1.55, 3.6, 6), hideMat);
+                sleekHull.rotation.x = Math.PI / 2 - 0.18;
+                sleekHull.castShadow = true;
+                torso.add(sleekHull);
+
+                for (let b = 0; b < 6; b++) {
+                    const bioFin = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.25, 4), glowMat);
+                    bioFin.position.set(0, 1.25 - b * 0.16, 1.0 - b * 0.55);
+                    bioFin.rotation.x = -0.4;
+                    torso.add(bioFin);
+                }
+
+                // Split / fanged predator jaws
+                head.position.set(0, 0.85, 2.05);
+                const upperJaw = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.45, 2.1), hideMat);
+                upperJaw.position.set(0, 0.2, 0.75);
+                head.add(upperJaw);
+
+                const lowerJaw = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.35, 1.95), bellyMat);
+                lowerJaw.position.set(0, -0.35, 0.7);
+                lowerJaw.rotation.x = 0.25;
+                head.add(lowerJaw);
+
+                [-0.38, 0, 0.38].forEach(fx => {
+                    const topFang = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.55, 4), fangMat);
+                    topFang.rotation.x = Math.PI;
+                    topFang.position.set(fx, -0.15, 1.45);
+                    head.add(topFang);
+                });
+                [-0.42, 0.42].forEach(ex => {
+                    const eye = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), glowMat);
+                    eye.position.set(ex, 0.32, 0.45);
+                    head.add(eye);
+                });
+                torso.add(head);
+
+                arms.push(addClawedLimb(torso, 1.4, 0.05, 0.9, 0.85, 2.1, 0.28, -0.25, 3));
+                arms.push(addClawedLimb(torso, -1.4, 0.05, 0.9, 0.85, 2.1, -0.28, -0.25, 3));
+                legMeshes.push(addClawedLimb(root, 0.95, 2.5, -0.65, 0.95, 2.5, 0.08, -0.1, 3));
+                legMeshes.push(addClawedLimb(root, -0.95, 2.5, -0.65, 0.95, 2.5, -0.08, -0.1, 3));
+                addSegmentedTail(torso, 7, 0.46, -1.65, -0.45, 0, -0.1, false);
+            } else if (k.id === 7) {
+                // 7: SCUNNER — Horned bull-like brute with twin curved battering horns, thick neck armor, spiked tail
+                torso.position.set(0, 4.3, 0.2);
+                const bullChest = new THREE.Mesh(new THREE.BoxGeometry(3.35, 2.45, 2.85), hideMat);
+                bullChest.rotation.x = 0.18;
+                bullChest.castShadow = true;
+                torso.add(bullChest);
+
+                const neckCollar = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.35, 1.8), bellyMat);
+                neckCollar.position.set(0, 0.95, 1.15);
+                neckCollar.rotation.x = 0.35;
+                torso.add(neckCollar);
+
+                head.position.set(0, 1.05, 2.15);
+                const bullHead = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.25, 1.85), hideMat);
+                head.add(bullHead);
+
+                // Twin curved battering horns
+                [-1, 1].forEach(side => {
+                    const hBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 1.15, 6), hornMat);
+                    hBase.position.set(side * 0.95, 0.55, 0.35);
+                    hBase.rotation.z = -side * 1.05;
+                    head.add(hBase);
+
+                    const hTip = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.25, 5), hornMat);
+                    hTip.position.set(side * 1.55, 0.95, 0.65);
+                    hTip.rotation.z = -side * 0.45;
+                    hTip.rotation.x = 0.45;
+                    head.add(hTip);
+                });
+
+                [-0.5, 0.5].forEach(ex => {
+                    const eye = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), glowMat);
+                    eye.position.set(ex, 0.18, 0.95);
+                    head.add(eye);
+                });
+                torso.add(head);
+
+                arms.push(addClawedLimb(torso, 1.95, 0.1, 0.95, 1.15, 2.35, 0.22, -0.2, 3));
+                arms.push(addClawedLimb(torso, -1.95, 0.1, 0.95, 1.15, 2.35, -0.22, -0.2, 3));
+                legMeshes.push(addClawedLimb(root, 1.25, 2.5, -0.55, 1.22, 2.5, 0.08, 0, 3));
+                legMeshes.push(addClawedLimb(root, -1.25, 2.5, -0.55, 1.22, 2.5, -0.08, 0, 3));
+                addSegmentedTail(torso, 6, 0.55, -1.45, -0.65, 0, 0, true);
+            } else if (k.id === 8) {
+                // 8: ONIBABA — Crab/Oni crustacean beast with jagged shell plates, spiked legs, pincer arms, horned mask crest
+                torso.position.set(0, 3.8, 0.1);
+                const shell1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.45, 2.6), hideMat);
+                shell1.castShadow = true;
+                torso.add(shell1);
+
+                const shell2 = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.05, 2.1), bellyMat);
+                shell2.position.set(0, 0.95, -0.1);
+                torso.add(shell2);
+
+                // Jagged perimeter shell spikes
+                for (let j = -2; j <= 2; j++) {
+                    const jSpike = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.05, 4), hornMat);
+                    jSpike.position.set(j * 0.68, 0.35, 1.45);
+                    jSpike.rotation.x = 0.85;
+                    torso.add(jSpike);
+                }
+
+                head.position.set(0, 1.25, 1.45);
+                const oniMask = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.05, 1.2), bellyMat);
+                head.add(oniMask);
+                [-0.45, 0.45].forEach(hx => {
+                    const oniHorn = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.35, 4), hornMat);
+                    oniHorn.position.set(hx, 0.85, 0.15);
+                    oniHorn.rotation.x = 0.35;
+                    head.add(oniHorn);
+                });
+                [-0.38, 0.38].forEach(ex => {
+                    const eye = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), glowMat);
+                    eye.position.set(ex, 0.12, 0.62);
+                    head.add(eye);
+                });
+                torso.add(head);
+
+                // Pincer / claw arms
+                [-2.05, 2.05].forEach((ax, idx) => {
+                    const pincerArm = new THREE.Group();
+                    pincerArm.position.set(ax, 0.1, 0.65);
+                    pincerArm.rotation.z = idx === 0 ? -0.35 : 0.35;
+
+                    const armBar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.85, 0.65), hideMat);
+                    armBar.position.y = -0.85;
+                    pincerArm.add(armBar);
+
+                    const clawUpper = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.55, 4), hornMat);
+                    clawUpper.position.set(0, -1.95, 0.55);
+                    clawUpper.rotation.x = 0.95;
+                    pincerArm.add(clawUpper);
+
+                    const clawLower = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.35, 4), fangMat);
+                    clawLower.position.set(0, -2.15, 0.15);
+                    clawLower.rotation.x = 0.45;
+                    pincerArm.add(clawLower);
+
+                    torso.add(pincerArm);
+                    arms.push(pincerArm);
+                });
+
+                // 4 angled crab/spider legs
+                [-1.85, -0.75, 0.75, 1.85].forEach((lx, idx) => {
+                    const signX = lx >= 0 ? 1 : -1;
+                    legMeshes.push(addClawedLimb(root, lx, 2.3, idx % 2 === 0 ? 0.35 : -0.35, 0.85, 2.2, signX * 0.48, 0, 2));
+                });
+                addSegmentedTail(torso, 3, 0.35, -1.3, -0.2, 0, 0, false);
+            } else {
+                // 9: MEGA-KAIJU — Colossal amalgamated titan with fused plates, multiple spine rows, twin tails, horned crown
+                torso.position.set(0, 4.6, 0.25);
+                const megaCore = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.9, 3.4), hideMat);
+                megaCore.rotation.x = 0.22;
+                megaCore.castShadow = true;
+                torso.add(megaCore);
+
+                const fusedArmor = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.9, 1.2), bellyMat);
+                fusedArmor.position.set(0, 0.25, 1.55);
+                fusedArmor.rotation.x = 0.25;
+                torso.add(fusedArmor);
+
+                const magmaCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), glowMat);
+                magmaCore.position.set(0, 0.25, 2.15);
+                torso.add(magmaCore);
+
+                // Multiple dorsal spine rows
+                [-0.95, 0, 0.95].forEach(rx => {
+                    for (let s = 0; s < 4; s++) {
+                        const mSpine = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.65 - s * 0.2, 4), hornMat);
+                        mSpine.position.set(rx, 1.65 - s * 0.25, 0.6 - s * 0.65);
+                        mSpine.rotation.x = -0.55;
+                        torso.add(mSpine);
+                    }
+                });
+
+                head.position.set(0, 1.35, 2.25);
+                const megaSkull = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.35, 2.3), hideMat);
+                head.add(megaSkull);
+                for (let h = -2; h <= 2; h++) {
+                    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.75, 4), hornMat);
+                    crown.position.set(h * 0.42, 0.95, -0.15);
+                    crown.rotation.x = -0.65;
+                    crown.rotation.z = -h * 0.18;
+                    head.add(crown);
+                }
+                [-0.58, 0.58].forEach(ex => {
+                    const eye = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), glowMat);
+                    eye.position.set(ex, 0.2, 1.12);
+                    head.add(eye);
+                });
+                [-0.55, 0, 0.55].forEach(fx => {
+                    const mFang = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.85, 4), fangMat);
+                    mFang.rotation.x = Math.PI;
+                    mFang.position.set(fx, -0.85, 0.95);
+                    head.add(mFang);
+                });
+                torso.add(head);
+
+                arms.push(addClawedLimb(torso, 2.35, 0.15, 1.1, 1.3, 2.65, 0.26, -0.25, 4));
+                arms.push(addClawedLimb(torso, -2.35, 0.15, 1.1, 1.3, 2.65, -0.26, -0.25, 4));
+                legMeshes.push(addClawedLimb(root, 1.45, 2.5, -0.45, 1.32, 2.5, 0.08, 0, 3));
+                legMeshes.push(addClawedLimb(root, -1.45, 2.5, -0.45, 1.32, 2.5, -0.08, 0, 3));
+
+                // Twin massive segmented tails
+                addSegmentedTail(torso, 6, 0.62, -1.65, -0.65, 0.75, 0.22, true);
+                addSegmentedTail(torso, 6, 0.62, -1.65, -0.65, -0.75, -0.22, true);
+            }
+
+            root.add(torso);
+            kaijuGroup.add(root);
+
+            kaijuRefs = {
+                root,
+                torso,
+                head,
+                arms,
+                legs: legMeshes
+            };
+        }
+
+        function spawnSparkBurst(origin, colorHex, count) {
+            if (!fxGroup) return;
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+            for (let i = 0; i < count; i++) {
+                const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), mat);
+                mesh.position.copy(origin);
+                const vel = new THREE.Vector3(
+                    (Math.random() - 0.5) * 9,
+                    Math.random() * 7 + 1,
+                    (Math.random() - 0.5) * 9
+                );
+                fxGroup.add(mesh);
+                sparks.push({ mesh, vel, life: 0.55 + Math.random() * 0.35 });
+            }
+        }
+
+        function applySceneLayout() {
+            if (!jaegerGroup || !kaijuGroup) return;
+
+            const baseScale = state.arActive ? state.arScale * 0.72 : 1.0;
+            jaegerGroup.scale.setScalar(baseScale);
+            kaijuGroup.scale.setScalar(baseScale);
+
+            if (state.mode === 'jaeger') {
+                jaegerGroup.visible = true;
+                kaijuGroup.visible = false;
+                jaegerGroup.position.set(0, state.arActive ? -1.5 * baseScale : 0, 0);
+                jaegerGroup.rotation.y = state.modelYawOffset;
+                orbitTarget.set(0, 5.2, 0);
+            } else if (state.mode === 'kaiju') {
+                jaegerGroup.visible = false;
+                kaijuGroup.visible = true;
+                kaijuGroup.position.set(0, state.arActive ? -1.5 * baseScale : 0, 0);
+                kaijuGroup.rotation.y = state.modelYawOffset;
+                orbitTarget.set(0, 4.8, 0);
+            } else {
+                // 1v1 Showdown: keep Jaeger and Kaiju well separated facing each other
+                jaegerGroup.visible = true;
+                kaijuGroup.visible = true;
+                const sepX = (state.arActive ? 4.8 : 7.8) * baseScale;
+                const baseY = state.arActive ? -1.5 * baseScale : 0;
+
+                jaegerGroup.position.set(-sepX, baseY, 0);
+                jaegerGroup.rotation.y = Math.PI / 2 + state.modelYawOffset;
+
+                kaijuGroup.position.set(sepX, baseY, 0);
+                kaijuGroup.rotation.y = -Math.PI / 2 + state.modelYawOffset;
+                orbitTarget.set(0, 5.0, 0);
+            }
+
+            if (cityGroup) {
+                cityGroup.visible = state.cityVisible && !state.arActive;
+            }
+            if (peopleGroup) {
+                peopleGroup.visible = state.peopleVisible && state.cityVisible && !state.arActive;
+            }
+
+            updateCameraOrbit();
+        }
+
+        function showFallbackMessage(container, titleText, bodyText) {
+            if (!container) return;
+            container.innerHTML = `
+                <div class="w-full h-full flex items-center justify-center p-6 text-center">
+                    <div class="hud-panel rounded-2xl p-6 max-w-md space-y-2">
+                        <div class="font-orbitron text-base font-bold text-orange-400">${titleText}</div>
+                        <p class="text-sm text-gray-200 leading-relaxed">${bodyText}</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        function initThreeScene() {
+            const container = document.getElementById('canvas-container');
+            if (!container) return;
+
+            if (typeof THREE === 'undefined') {
+                showFallbackMessage(
+                    container,
+                    'THREE.JS ЖҮКТЕЛМЕДІ',
+                    '3D графика кітапханасы қолжетімсіз болды. Интернетті тексеріп, бетті қайта жүктеңіз.'
+                );
+                return;
+            }
+
+            try {
+                scene = new THREE.Scene();
+                scene.fog = new THREE.FogExp2(0x161210, 0.011);
+
+                clock = new THREE.Clock();
+
+                camera = new THREE.PerspectiveCamera(
+                    48,
+                    Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
+                    0.1,
+                    280
+                );
+
+                renderer = new THREE.WebGLRenderer({
+                    antialias: true,
+                    alpha: true,
+                    powerPreference: 'high-performance'
+                });
+                renderer.setClearColor(0x0b1018, 1);
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+                renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                renderer.toneMappingExposure = 1.18;
+                renderer.shadowMap.enabled = true;
+                renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+                const envTex = createCinematicEnvMap(renderer);
+                if (envTex) {
+                    scene.environment = envTex;
+                }
+
+                container.innerHTML = '';
+                container.appendChild(renderer.domElement);
+
+                attachPointerControls(renderer.domElement);
+
+                // Film-grade lighting setup (stormy sky + rim light + fire glow)
+                const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x3f2316, 1.05);
+                scene.add(hemiLight);
+
+                const dirLight = new THREE.DirectionalLight(0xffe0b2, 1.75);
+                dirLight.position.set(16, 26, 18);
+                dirLight.castShadow = true;
+                dirLight.shadow.mapSize.width = 1024;
+                dirLight.shadow.mapSize.height = 1024;
+                scene.add(dirLight);
+
+                const cyanLight = new THREE.PointLight(0x00f3ff, 2.5, 30);
+                cyanLight.position.set(-8, 8, 8);
+                scene.add(cyanLight);
+
+                const orangeLight = new THREE.PointLight(0xff5e00, 2.8, 34);
+                orangeLight.position.set(9, 5, -8);
+                scene.add(orangeLight);
+
+                cityGroup = new THREE.Group();
+                peopleGroup = new THREE.Group();
+                jaegerGroup = new THREE.Group();
+                kaijuGroup = new THREE.Group();
+                fxGroup = new THREE.Group();
+
+                scene.add(cityGroup);
+                scene.add(peopleGroup);
+                scene.add(jaegerGroup);
+                scene.add(kaijuGroup);
+                scene.add(fxGroup);
+
+                buildBeachAndRuinedCity();
+                buildBeachPeople();
+                rebuildJaeger();
+                rebuildKaiju(state.kaijuId);
+                applySceneLayout();
+
+                window.addEventListener('resize', handleWindowResize);
+            } catch (err) {
+                showFallbackMessage(
+                    container,
+                    'WEBGL ҚАТЕСІ',
+                    '3D сахнаны іске қосу кезінде қате шықты: ' + (err && err.message ? err.message : 'Белгісіз қате')
+                );
+            }
+        }
+
+        function handleWindowResize() {
+            if (!camera || !renderer) return;
+            try {
+                camera.aspect = Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight);
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            } catch (_) {}
+        }
+
+        function animateLoop() {
+            requestAnimationFrame(animateLoop);
+
+            try {
+                if (!renderer || !scene || !camera) return;
+                const dt = clock ? Math.min(clock.getDelta(), 0.05) : 0.016;
+                const elapsed = clock ? clock.elapsedTime : 0;
+                // Flicker city fires, roll beach waves, animate people & drift ash
+                fireMeshes.forEach((fm, idx) => {
+                    fm.scale.y = 0.8 + Math.sin(elapsed * 9 + idx) * 0.28;
+                });
+
+                smokeMeshes.forEach((sm, idx) => {
+                    const driftY = ((elapsed * 0.75 + sm.phase * 2) % 6.5);
+                    sm.mesh.position.y = sm.baseY + driftY;
+                    sm.mesh.position.x += Math.sin(elapsed * 0.6 + idx) * dt * 0.25;
+                    const s = 1.0 + driftY * 0.14;
+                    sm.mesh.scale.set(s * 1.2, s * 0.85, s * 1.2);
+                });
+
+                if (waveSurfMesh && waveBasePositions && waveSurfMesh.geometry && waveSurfMesh.geometry.attributes.position) {
+                    const posAttr = waveSurfMesh.geometry.attributes.position;
+                    for (let i = 0; i < posAttr.count; i++) {
+                        const bx = waveBasePositions[i * 3];
+                        const bz = waveBasePositions[i * 3 + 2];
+                        const swell = Math.sin(bz * 0.22 + elapsed * 2.2) * 0.42 + Math.cos(bx * 0.16 + elapsed * 1.5) * 0.24;
+                        posAttr.setY(i, swell);
+                    }
+                    posAttr.needsUpdate = true;
+                    waveSurfMesh.geometry.computeVertexNormals();
+                }
+
+                if (foamMesh) {
+                    foamMesh.position.z = 8.5 + Math.sin(elapsed * 1.8) * 1.65;
+                }
+
+                if (peopleActors.length > 0 && peopleGroup && peopleGroup.visible) {
+                    peopleActors.forEach((actor) => {
+                        const stride = Math.sin(elapsed * (actor.evacuating ? 7.5 : 2.6) + actor.phase);
+                        if (actor.evacuating) {
+                            actor.group.position.x = actor.baseX + Math.sin(elapsed * 0.45 + actor.phase) * 3.5;
+                            actor.legL.rotation.x = stride * 0.65;
+                            actor.legR.rotation.x = -stride * 0.65;
+                            actor.armL.rotation.x = -stride * 0.55;
+                            actor.armR.rotation.x = stride * 0.55;
+                        } else {
+                            // Watching / pointing toward the giant Jaeger & Kaiju
+                            actor.group.rotation.y = Math.sin(elapsed * 0.7 + actor.phase) * 0.25;
+                            actor.armR.rotation.x = -0.85 + stride * 0.12;
+                            actor.legL.rotation.x = stride * 0.08;
+                            actor.legR.rotation.x = -stride * 0.08;
+                        }
+                    });
+                }
+
+                if (ashPoints && ashPoints.geometry && ashPoints.geometry.attributes.position) {
+                    const attr = ashPoints.geometry.attributes.position;
+                    for (let i = 0; i < attr.count; i++) {
+                        let y = attr.getY(i) + dt * 1.4;
+                        let x = attr.getX(i) + Math.sin(elapsed + i) * dt * 0.5;
+                        if (y > 24) y = 0.5;
+                        attr.setXY(i, x, y);
+                    }
+                    attr.needsUpdate = true;
+                }
+
+                // Update spark particles
+                for (let i = sparks.length - 1; i >= 0; i--) {
+                    const sp = sparks[i];
+                    sp.life -= dt;
+                    sp.vel.y -= 14 * dt;
+                    sp.mesh.position.addScaledVector(sp.vel, dt);
+                    sp.mesh.scale.setScalar(Math.max(0.01, sp.life));
+                    if (sp.life <= 0) {
+                        if (fxGroup) fxGroup.remove(sp.mesh);
+                        sparks.splice(i, 1);
+                    }
+                }
+
+                updateCameraOrbit();
+                renderer.render(scene, camera);
+            } catch (_) {
+                // Keep loop resilient
+            }
+        }
+
+        // Load fallback Three.js from cdnjs if unpkg failed, then initialize safely
+        function startApplication() {
+            buildControlMenus();
+
+            if (typeof THREE !== 'undefined') {
+                initThreeScene();
+                animateLoop();
+                return;
+            }
+
+            const fallbackScript = document.createElement('script');
+            fallbackScript.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js';
+            fallbackScript.onload = () => {
+                initThreeScene();
+                animateLoop();
+            };
+            fallbackScript.onerror = () => {
+                initThreeScene();
+                animateLoop();
+            };
+            document.head.appendChild(fallbackScript);
+        }
+
+        window.addEventListener('DOMContentLoaded', startApplication);
+    </script>
+</body>
+</html>
